@@ -386,13 +386,14 @@ fun CameraScreen(
                 }
             }
 
-            // Aspect ratio framing mask (keeps preview 1:1 unstretched)
-            if (state.aspectRatio == AspectRatioMode.RATIO_1_1 || state.aspectRatio == AspectRatioMode.RATIO_3_4) {
+            // Aspect ratio framing mask (keeps preview 1:1 unstretched; FULL covers entire screen)
+            if (state.aspectRatio != AspectRatioMode.RATIO_FULL) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val targetHeight = if (state.aspectRatio == AspectRatioMode.RATIO_1_1) {
-                        size.width
-                    } else {
-                        size.width * (4f / 3f)
+                    val targetHeight = when (state.aspectRatio) {
+                        AspectRatioMode.RATIO_1_1 -> size.width
+                        AspectRatioMode.RATIO_3_4 -> size.width * (4f / 3f)
+                        AspectRatioMode.RATIO_9_16 -> size.width * (16f / 9f)
+                        AspectRatioMode.RATIO_FULL -> size.height
                     }
                     val barHeight = ((size.height - targetHeight) / 2f).coerceAtLeast(0f)
                     if (barHeight > 0f) {

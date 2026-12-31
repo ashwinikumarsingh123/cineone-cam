@@ -32,7 +32,8 @@ class GlHdrPipeline(
     @Volatile var filterType: Int = 0,
     @Volatile var filterIntensity: Float = 0.8f,
     private val hyperlapseFactor: Int = 1,
-    private val targetFps: Int = 30
+    private val targetFps: Int = 30,
+    private val cropScaleX: Float = 1f
 ) {
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
@@ -50,6 +51,7 @@ class GlHdrPipeline(
     private var uColorModeLoc = -1
     private var uFilterTypeLoc = -1
     private var uFilterIntensityLoc = -1
+    private var uCropScaleXLoc = -1
 
     private var surfaceTexture: SurfaceTexture? = null
     var inputSurface: Surface? = null
@@ -203,6 +205,7 @@ class GlHdrPipeline(
         uColorModeLoc = GLES20.glGetUniformLocation(programId, "uColorMode")
         uFilterTypeLoc = GLES20.glGetUniformLocation(programId, "uFilterType")
         uFilterIntensityLoc = GLES20.glGetUniformLocation(programId, "uFilterIntensity")
+        uCropScaleXLoc = GLES20.glGetUniformLocation(programId, "uCropScaleX")
 
         val textures = IntArray(1)
         GLES20.glGenTextures(1, textures, 0)
@@ -270,6 +273,7 @@ class GlHdrPipeline(
             GLES20.glUniform1i(uColorModeLoc, colorMode)
             GLES20.glUniform1i(uFilterTypeLoc, filterType)
             GLES20.glUniform1f(uFilterIntensityLoc, filterIntensity.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uCropScaleXLoc, cropScaleX.coerceIn(0.4f, 1f))
 
             GLES20.glEnableVertexAttribArray(aPositionLoc)
             GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 0, vertexCoords)
@@ -387,6 +391,7 @@ class GlHdrPipeline(
             uniform int uColorMode;
             uniform int uFilterType;
             uniform float uFilterIntensity;
+            uniform float uCropScaleX;
 
             vec3 srgbToLinear(vec3 c) {
                 vec3 lo = c / 12.92;
@@ -460,7 +465,8 @@ class GlHdrPipeline(
             }
 
             void main() {
-                vec4 src = texture2D(sTexture, vTexCoord);
+                vec2 uv = vec2((vTexCoord.x - 0.5) * uCropScaleX + 0.5, vTexCoord.y);
+                vec4 src = texture2D(sTexture, uv);
                 vec3 lin709 = srgbToLinear(src.rgb);
                 if (uFilterType > 0 && uFilterIntensity > 0.0) {
                     vec3 filtered = applyCineFilter(lin709, uFilterType);
