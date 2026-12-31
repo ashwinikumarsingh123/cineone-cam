@@ -53,6 +53,7 @@ fun SettingsBottomSheet(
     onStabilizationChange: (Boolean) -> Unit,
     onGridChange: (Boolean) -> Unit,
     onFocusPeakingChange: (Boolean) -> Unit,
+    onScanQrChange: (Boolean) -> Unit,
     onHdr10BitChange: (Boolean) -> Unit,
     onSelectHdrColorMode: (HdrColorMode) -> Unit,
     onKeepModeChange: (Boolean) -> Unit,
@@ -153,6 +154,11 @@ fun SettingsBottomSheet(
                 title = "Focus Peaking (Preview Only)",
                 checked = state.focusPeakingEnabled,
                 onCheckedChange = onFocusPeakingChange
+            )
+            ToggleRow(
+                title = "Scan QR Codes (UPI / Links)",
+                checked = state.scanQrEnabled,
+                onCheckedChange = onScanQrChange
             )
             if (caps?.supportsEncoderHdr10 == true || caps?.supportsEncoderMain10 == true) {
                 ToggleRow(

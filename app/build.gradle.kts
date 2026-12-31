@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     debugImplementation(libs.androidx.ui.tooling)
 }

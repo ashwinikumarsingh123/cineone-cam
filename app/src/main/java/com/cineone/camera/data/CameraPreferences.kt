@@ -76,4 +76,8 @@ class CameraPreferences(context: Context) {
     var savedAspectRatio: String?
         get() = prefs.getString("saved_aspect_ratio", null)
         set(value) = prefs.edit().putString("saved_aspect_ratio", value).apply()
+
+    var savedScanQr: Boolean
+        get() = prefs.getBoolean("saved_scan_qr", true)
+        set(value) = prefs.edit().putBoolean("saved_scan_qr", value).apply()
 }

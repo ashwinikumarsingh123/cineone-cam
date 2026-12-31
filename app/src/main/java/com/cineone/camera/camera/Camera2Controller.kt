@@ -43,7 +43,9 @@ class Camera2Controller(
     private val context: Context,
     private val onPhotoSaved: (Uri) -> Unit,
     private val onVideoSaved: (Uri) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val isQrEnabled: () -> Boolean = { true },
+    private val onQrDetected: (QrResult?) -> Unit = {}
 ) {
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private var backgroundThread: HandlerThread? = null
@@ -54,6 +56,7 @@ class Camera2Controller(
     private var previewSurface: Surface? = null
     private var previewRequestBuilder: CaptureRequest.Builder? = null
     private var imageReader: ImageReader? = null
+    private var qrScanner: QrCodeScanner? = null
 
     private var mediaRecorder: MediaRecorder? = null
     private var hdrRecorder: HdrVideoRecorder? = null
@@ -139,6 +142,15 @@ class Camera2Controller(
         }
 
         try {
+            qrScanner?.release()
+            val scanner = QrCodeScanner(
+                backgroundHandler = backgroundHandler,
+                isEnabledProvider = isQrEnabled,
+                isRecordingProvider = { isRecording },
+                onQrDetected = onQrDetected
+            )
+            qrScanner = scanner
+
             cameraManager.openCamera(
                 lens.cameraId,
                 object : CameraDevice.StateCallback() {
@@ -170,10 +182,12 @@ class Camera2Controller(
         val surface = previewSurface ?: return
         val targets = mutableListOf(surface)
         imageReader?.surface?.let { targets.add(it) }
+        qrScanner?.surface?.let { targets.add(it) }
 
         try {
             previewRequestBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(surface)
+                qrScanner?.surface?.let { addTarget(it) }
                 applyControlsToBuilder(this, isVideo = false)
             }
 
@@ -637,5 +651,11 @@ class Camera2Controller(
         } catch (_: Exception) {
         }
         imageReader = null
+
+        try {
+            qrScanner?.release()
+        } catch (_: Exception) {
+        }
+        qrScanner = null
     }
 }

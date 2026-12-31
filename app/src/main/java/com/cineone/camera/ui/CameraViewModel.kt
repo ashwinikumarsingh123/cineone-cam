@@ -12,6 +12,7 @@ import com.cineone.camera.camera.HdrColorMode
 import com.cineone.camera.camera.LensInfo
 import com.cineone.camera.camera.ManualCameraControls
 import com.cineone.camera.camera.MediaStoreHelper
+import com.cineone.camera.camera.QrResult
 import com.cineone.camera.camera.VideoBitratePreset
 import com.cineone.camera.camera.VideoCodecType
 import com.cineone.camera.camera.VideoRecordingParams
@@ -73,6 +74,8 @@ data class CameraUiState(
     val stabilizationEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
     val focusPeakingEnabled: Boolean = false,
+    val scanQrEnabled: Boolean = true,
+    val detectedQr: QrResult? = null,
     val hdr10BitEnabled: Boolean = false,
     val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
     val selectedFilter: CineFilter = CineFilter.NONE,
@@ -328,6 +331,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun setFocusPeakingEnabled(enabled: Boolean) {
         prefs.savedFocusPeaking = enabled
         _uiState.update { it.copy(focusPeakingEnabled = enabled) }
+    }
+
+    fun setScanQrEnabled(enabled: Boolean) {
+        prefs.savedScanQr = enabled
+        _uiState.update {
+            it.copy(
+                scanQrEnabled = enabled,
+                detectedQr = if (enabled) it.detectedQr else null
+            )
+        }
+    }
+
+    fun setDetectedQr(result: QrResult?) {
+        _uiState.update { it.copy(detectedQr = result) }
     }
 
     fun setHdr10BitEnabled(enabled: Boolean) {

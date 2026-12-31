@@ -1,8 +1,14 @@
 package com.cineone.camera.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
+import android.net.Uri
 import android.view.TextureView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -38,8 +44,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
@@ -79,6 +88,7 @@ import com.cineone.camera.audio.CameraSoundPlayer
 import com.cineone.camera.camera.Camera2Controller
 import com.cineone.camera.camera.FlashMode
 import com.cineone.camera.camera.MediaStoreHelper
+import com.cineone.camera.camera.QrResult
 import com.cineone.camera.camera.VideoEncoderConfig
 import com.cineone.camera.ui.components.BottomCameraDeck
 import com.cineone.camera.ui.components.LensSelectorPills
@@ -128,6 +138,10 @@ fun CameraScreen(
             },
             onError = { msg ->
                 viewModel.setStatusMessage(msg)
+            },
+            isQrEnabled = { viewModel.uiState.value.scanQrEnabled },
+            onQrDetected = { qr ->
+                viewModel.setDetectedQr(qr)
             }
         )
     }
@@ -558,7 +572,7 @@ fun CameraScreen(
                 )
             }
 
-            // Bottom floating stack inside viewfinder: Filter bar + Lens pills + Pro control strip
+            // Bottom floating stack inside viewfinder: QR pill + Filter bar + Quick controls + Pro strip
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -566,6 +580,74 @@ fun CameraScreen(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val qr = state.detectedQr
+                if (qr != null && !state.isRecording) {
+                    val isUpi = qr is QrResult.UpiPayment
+                    val pillText = when (qr) {
+                        is QrResult.UpiPayment -> {
+                            val parts = buildList {
+                                add("Pay")
+                                if (!qr.payeeName.isNullOrBlank()) add(qr.payeeName)
+                                if (!qr.amount.isNullOrBlank()) add("₹${qr.amount}")
+                            }
+                            parts.joinToString(" · ")
+                        }
+                        is QrResult.WebUrl -> qr.domain
+                        is QrResult.PlainText -> qr.text.take(28)
+                    }
+                    val pillIcon = when (qr) {
+                        is QrResult.UpiPayment -> Icons.Rounded.QrCodeScanner
+                        is QrResult.WebUrl -> Icons.Rounded.Link
+                        is QrResult.PlainText -> Icons.Rounded.ContentCopy
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (isUpi) CineYellow else CineTranslucentPill)
+                            .clickable {
+                                soundPlayer.playUiClick(view)
+                                when (qr) {
+                                    is QrResult.UpiPayment -> {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(qr.rawUri))
+                                            context.startActivity(Intent.createChooser(intent, "Pay with UPI"))
+                                        } catch (_: ActivityNotFoundException) {
+                                            viewModel.setStatusMessage("No UPI app installed")
+                                        }
+                                    }
+                                    is QrResult.WebUrl -> {
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(qr.url)))
+                                        } catch (_: ActivityNotFoundException) {
+                                            viewModel.setStatusMessage("No browser app found")
+                                        }
+                                    }
+                                    is QrResult.PlainText -> {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("QR Code", qr.text))
+                                        viewModel.setStatusMessage("Copied to clipboard")
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = pillIcon,
+                            contentDescription = null,
+                            tint = if (isUpi) CineBlack else CineYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = pillText,
+                            color = if (isUpi) CineBlack else CineWhite,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 if (state.showFilterBar) {
                     Column(
                         modifier = Modifier
@@ -897,6 +979,7 @@ fun CameraScreen(
             onStabilizationChange = { viewModel.setStabilizationEnabled(it) },
             onGridChange = { viewModel.setGridEnabled(it) },
             onFocusPeakingChange = { viewModel.setFocusPeakingEnabled(it) },
+            onScanQrChange = { viewModel.setScanQrEnabled(it) },
             onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) },
             onSelectHdrColorMode = { viewModel.setHdrColorMode(it) },
             onKeepModeChange = { viewModel.setKeepMode(it) },
