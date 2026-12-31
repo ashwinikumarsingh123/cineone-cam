@@ -86,12 +86,9 @@ class GlHdrPipeline(
                 initEgl()
                 initGl()
                 Matrix.setIdentityM(mvpMatrix, 0)
-                if (rotationDegrees != 0f) {
-                    Matrix.rotateM(mvpMatrix, 0, rotationDegrees, 0f, 0f, 1f)
-                }
                 Log.d(
                     "GlHdrPipeline",
-                    "Init: camera=${cameraWidth}x${cameraHeight}, encoder=${encoderWidth}x${encoderHeight}, rotationDegrees=$rotationDegrees"
+                    "Init: camera=${cameraWidth}x${cameraHeight}, encoder=${encoderWidth}x${encoderHeight}, mvpRotation=0f (requested=$rotationDegrees)"
                 )
                 val st = SurfaceTexture(oesTextureId).apply {
                     setDefaultBufferSize(cameraWidth, cameraHeight)
