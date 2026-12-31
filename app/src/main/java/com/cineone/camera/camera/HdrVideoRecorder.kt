@@ -102,6 +102,10 @@ class HdrVideoRecorder(
         var configuredCodec: MediaCodec? = null
         val encoderName = findBestHevc10BitEncoderName()
 
+        val swapDimensions = videoOrientationDegrees == 90 || videoOrientationDegrees == 270
+        val encoderWidth = if (swapDimensions) params.height else params.width
+        val encoderHeight = if (swapDimensions) params.width else params.height
+
         for ((profile, transfer, label) in candidates) {
             var codec: MediaCodec? = null
             try {
@@ -110,15 +114,15 @@ class HdrVideoRecorder(
                 } else {
                     MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
                 }
-                val level = if (params.width >= 3840 && params.fps <= 30) {
+                val level = if (maxOf(encoderWidth, encoderHeight) >= 3840 && params.fps <= 30) {
                     MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5
                 } else {
                     MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel51
                 }
                 val format = MediaFormat.createVideoFormat(
                     MediaFormat.MIMETYPE_VIDEO_HEVC,
-                    params.width,
-                    params.height
+                    encoderWidth,
+                    encoderHeight
                 ).apply {
                     setInteger(
                         MediaFormat.KEY_COLOR_FORMAT,
@@ -162,9 +166,12 @@ class HdrVideoRecorder(
         }
 
         videoEncoder = configuredCodec
-        Log.d("HdrVideoRecorder", "Setting MediaMuxer orientationHint=$videoOrientationDegrees")
+        Log.d(
+            "HdrVideoRecorder",
+            "Baking rotation=${videoOrientationDegrees}° into ${encoderWidth}x${encoderHeight}, MediaMuxer orientationHint=0"
+        )
         muxer = MediaMuxer(outputFd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
-            setOrientationHint(videoOrientationDegrees)
+            setOrientationHint(0)
         }
 
         if (params.audioEnabled) {
@@ -173,9 +180,12 @@ class HdrVideoRecorder(
 
         val pipeline = GlHdrPipeline(
             outputSurface = inputSurface!!,
-            width = params.width,
-            height = params.height,
-            colorMode = params.hdrColorMode.shaderMode
+            cameraWidth = params.width,
+            cameraHeight = params.height,
+            encoderWidth = encoderWidth,
+            encoderHeight = encoderHeight,
+            colorMode = params.hdrColorMode.shaderMode,
+            rotationDegrees = videoOrientationDegrees.toFloat()
         )
         glPipeline = pipeline
         val camSurface = pipeline.start()

@@ -9,6 +9,7 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
@@ -21,9 +22,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class GlHdrPipeline(
     private val outputSurface: Surface,
-    private val width: Int,
-    private val height: Int,
-    private val colorMode: Int
+    private val cameraWidth: Int,
+    private val cameraHeight: Int,
+    private val encoderWidth: Int,
+    private val encoderHeight: Int,
+    private val colorMode: Int,
+    private val rotationDegrees: Float = 0f
 ) {
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
@@ -36,6 +40,7 @@ class GlHdrPipeline(
     private var oesTextureId = 0
     private var aPositionLoc = -1
     private var aTexCoordLoc = -1
+    private var uMvpMatrixLoc = -1
     private var uTexMatrixLoc = -1
     private var uColorModeLoc = -1
 
@@ -46,6 +51,7 @@ class GlHdrPipeline(
         private set
 
     private val texMatrix = FloatArray(16)
+    private val mvpMatrix = FloatArray(16)
     private val released = AtomicBoolean(false)
     private var startTimestampNs: Long = -1L
 
@@ -77,8 +83,12 @@ class GlHdrPipeline(
             try {
                 initEgl()
                 initGl()
+                Matrix.setIdentityM(mvpMatrix, 0)
+                if (rotationDegrees != 0f) {
+                    Matrix.rotateM(mvpMatrix, 0, -rotationDegrees, 0f, 0f, 1f)
+                }
                 val st = SurfaceTexture(oesTextureId).apply {
-                    setDefaultBufferSize(width, height)
+                    setDefaultBufferSize(cameraWidth, cameraHeight)
                     setOnFrameAvailableListener({ renderFrame() }, handler)
                 }
                 surfaceTexture = st
@@ -175,6 +185,7 @@ class GlHdrPipeline(
 
         aPositionLoc = GLES20.glGetAttribLocation(programId, "aPosition")
         aTexCoordLoc = GLES20.glGetAttribLocation(programId, "aTexCoord")
+        uMvpMatrixLoc = GLES20.glGetUniformLocation(programId, "uMvpMatrix")
         uTexMatrixLoc = GLES20.glGetUniformLocation(programId, "uTexMatrix")
         uColorModeLoc = GLES20.glGetUniformLocation(programId, "uColorMode")
 
@@ -216,7 +227,7 @@ class GlHdrPipeline(
             val presentationTimeNs = (rawTs - startTimestampNs).coerceAtLeast(0L)
             EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationTimeNs)
 
-            GLES20.glViewport(0, 0, width, height)
+            GLES20.glViewport(0, 0, encoderWidth, encoderHeight)
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
@@ -224,6 +235,7 @@ class GlHdrPipeline(
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
 
+            GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
             GLES20.glUniform1i(uColorModeLoc, colorMode)
 
@@ -326,10 +338,11 @@ class GlHdrPipeline(
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;
             attribute vec4 aTexCoord;
+            uniform mat4 uMvpMatrix;
             uniform mat4 uTexMatrix;
             varying vec2 vTexCoord;
             void main() {
-                gl_Position = aPosition;
+                gl_Position = uMvpMatrix * aPosition;
                 vTexCoord = (uTexMatrix * aTexCoord).xy;
             }
         """
