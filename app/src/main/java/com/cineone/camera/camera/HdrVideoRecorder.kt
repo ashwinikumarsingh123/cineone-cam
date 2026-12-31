@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
@@ -18,7 +19,8 @@ import kotlin.concurrent.thread
 
 class HdrVideoRecorder(
     private val outputFd: FileDescriptor,
-    private val params: VideoRecordingParams
+    private val params: VideoRecordingParams,
+    private val onStatusUpdated: (String) -> Unit = {}
 ) {
     private var videoEncoder: MediaCodec? = null
     private var audioEncoder: MediaCodec? = null
@@ -95,11 +97,16 @@ class HdrVideoRecorder(
 
         var lastError: Exception? = null
         var configuredCodec: MediaCodec? = null
+        val encoderName = findBestHevc10BitEncoderName()
 
         for ((profile, transfer, label) in candidates) {
             var codec: MediaCodec? = null
             try {
-                codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+                codec = if (encoderName != null) {
+                    MediaCodec.createByCodecName(encoderName)
+                } else {
+                    MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+                }
                 val level = if (params.width >= 3840 && params.fps <= 30) {
                     MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5
                 } else {
@@ -162,7 +169,48 @@ class HdrVideoRecorder(
             colorMode = params.hdrColorMode.shaderMode
         )
         glPipeline = pipeline
-        return pipeline.start()
+        val camSurface = pipeline.start()
+        val eglTag = if (pipeline.isUsing10BitEgl) "EGL10" else "EGL8"
+        activeProfileLabel = "$eglTag • $activeProfileLabel"
+        onStatusUpdated(activeProfileLabel)
+        return camSurface
+    }
+
+    private fun findBestHevc10BitEncoderName(): String? {
+        return try {
+            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val hevcEncoders = list.codecInfos.filter { info ->
+                info.isEncoder && info.supportedTypes.any {
+                    it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)
+                }
+            }
+            // Prefer encoder advertising FEATURE_HdrEditing on API 33+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hdrEditing = hevcEncoders.firstOrNull { info ->
+                    try {
+                        info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+                            .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (hdrEditing != null) return hdrEditing.name
+            }
+            // Otherwise prefer one with HEVCProfileMain10HDR10 / HEVCProfileMain10
+            hevcEncoders.firstOrNull { info ->
+                try {
+                    val pls = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels
+                    pls.any {
+                        it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                            it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+            }?.name
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun buildHdr10StaticInfo(): ByteBuffer {
@@ -255,7 +303,22 @@ class HdrVideoRecorder(
                     synchronized(muxerLock) {
                         val m = muxer ?: return
                         if (videoTrackIndex == -1) {
-                            videoTrackIndex = m.addTrack(encoder.outputFormat)
+                            val outFormat = encoder.outputFormat
+                            val eglTag = if (glPipeline?.isUsing10BitEgl == true) "EGL10" else "EGL8"
+                            val actualProfile = if (outFormat.containsKey(MediaFormat.KEY_PROFILE)) {
+                                when (outFormat.getInteger(MediaFormat.KEY_PROFILE)) {
+                                    MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 -> "Main10HDR10"
+                                    MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus -> "Main10HDR10+"
+                                    MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 -> "Main10"
+                                    MediaCodecInfo.CodecProfileLevel.HEVCProfileMain -> "Main (downgraded)"
+                                    else -> "Profile ${outFormat.getInteger(MediaFormat.KEY_PROFILE)}"
+                                }
+                            } else {
+                                "Unknown"
+                            }
+                            activeProfileLabel = "$eglTag • $actualProfile"
+                            onStatusUpdated(activeProfileLabel)
+                            videoTrackIndex = m.addTrack(outFormat)
                             maybeStartMuxerLocked(m)
                         }
                     }

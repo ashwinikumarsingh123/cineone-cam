@@ -380,7 +380,13 @@ class Camera2Controller(
                 var preparedHdr: HdrVideoRecorder? = null
                 var hdrFailureReason: String? = null
                 val hdrSurface = try {
-                    val hdr = HdrVideoRecorder(pfd.fileDescriptor, params)
+                    val hdr = HdrVideoRecorder(
+                        outputFd = pfd.fileDescriptor,
+                        params = params,
+                        onStatusUpdated = { status ->
+                            onRecordingStarted(status)
+                        }
+                    )
                     val s = hdr.prepare()
                     preparedHdr = hdr
                     s

@@ -42,6 +42,8 @@ class GlHdrPipeline(
     private var surfaceTexture: SurfaceTexture? = null
     var inputSurface: Surface? = null
         private set
+    var isUsing10BitEgl: Boolean = false
+        private set
 
     private val texMatrix = FloatArray(16)
     private val released = AtomicBoolean(false)
@@ -104,10 +106,14 @@ class GlHdrPipeline(
             throw IllegalStateException("Unable to initialize EGL14")
         }
 
-        // Try OpenGL ES 3.0 first with EGL_RECORDABLE_ANDROID
-        val config = chooseEglConfig(EGL_OPENGL_ES3_BIT_KHR)
-            ?: chooseEglConfig(EGL14.EGL_OPENGL_ES2_BIT)
-            ?: throw IllegalStateException("No suitable EGL config found")
+        // Request true 10-bit RGBA_1010102 EGL config first for HDR10 hand-off
+        val config = chooseEglConfig(10, 10, 10, 2, EGL_OPENGL_ES3_BIT_KHR)?.also {
+            isUsing10BitEgl = true
+        } ?: chooseEglConfig(8, 8, 8, 8, EGL_OPENGL_ES3_BIT_KHR)?.also {
+            isUsing10BitEgl = false
+        } ?: chooseEglConfig(8, 8, 8, 8, EGL14.EGL_OPENGL_ES2_BIT)?.also {
+            isUsing10BitEgl = false
+        } ?: throw IllegalStateException("No suitable EGL config found")
 
         val es3Attribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
         var ctx = EGL14.eglCreateContext(eglDisplay, config, EGL14.EGL_NO_CONTEXT, es3Attribs, 0)
@@ -131,12 +137,12 @@ class GlHdrPipeline(
         }
     }
 
-    private fun chooseEglConfig(renderableType: Int): EGLConfig? {
+    private fun chooseEglConfig(r: Int, g: Int, b: Int, a: Int, renderableType: Int): EGLConfig? {
         val attribs = intArrayOf(
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RED_SIZE, r,
+            EGL14.EGL_GREEN_SIZE, g,
+            EGL14.EGL_BLUE_SIZE, b,
+            EGL14.EGL_ALPHA_SIZE, a,
             EGL14.EGL_RENDERABLE_TYPE, renderableType,
             EGL_RECORDABLE_ANDROID, 1,
             EGL14.EGL_NONE
