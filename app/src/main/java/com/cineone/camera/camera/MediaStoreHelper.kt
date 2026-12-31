@@ -30,8 +30,20 @@ object MediaStoreHelper {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/$FOLDER_NAME")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         return context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+    }
+
+    fun markVideoReady(context: Context, uri: Uri?) {
+        if (uri == null) return
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.IS_PENDING, 0)
+            }
+            context.contentResolver.update(uri, values, null, null)
+        } catch (_: Exception) {
+        }
     }
 
     fun deleteUriQuietly(context: Context, uri: Uri?) {

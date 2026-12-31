@@ -441,7 +441,8 @@ fun CameraScreen(
             onSelectAudioBitrate = { viewModel.setAudioBitrate(it) },
             onStabilizationChange = { viewModel.setStabilizationEnabled(it) },
             onGridChange = { viewModel.setGridEnabled(it) },
-            onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) }
+            onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) },
+            onSelectHdrColorMode = { viewModel.setHdrColorMode(it) }
         )
     }
 }

@@ -23,6 +23,12 @@ enum class AudioBitratePreset(val label: String, val bps: Int) {
     KBPS_320("320 kbps", 320_000)
 }
 
+enum class HdrColorMode(val label: String, val shaderMode: Int) {
+    HDR10_PQ("HDR10 PQ", GlHdrPipeline.MODE_BT2020_PQ),
+    HLG("HLG", GlHdrPipeline.MODE_BT2020_HLG),
+    CINE_LOG("CineLog", GlHdrPipeline.MODE_CINE_LOG)
+}
+
 data class VideoRecordingParams(
     val width: Int,
     val height: Int,
@@ -33,6 +39,7 @@ data class VideoRecordingParams(
     val audioBitratePreset: AudioBitratePreset,
     val orientationHint: Int,
     val prefer10BitHdr: Boolean = false,
+    val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
     val supportsEncoderHdr10: Boolean = false,
     val supportsEncoderMain10: Boolean = false
 )

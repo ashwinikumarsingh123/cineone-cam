@@ -11,6 +11,8 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.view.Surface
 import java.io.FileDescriptor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -24,6 +26,7 @@ class HdrVideoRecorder(
     private var muxer: MediaMuxer? = null
 
     private var inputSurface: Surface? = null
+    private var glPipeline: GlHdrPipeline? = null
     private var videoTrackIndex = -1
     private var audioTrackIndex = -1
     private var muxerStarted = false
@@ -44,23 +47,49 @@ class HdrVideoRecorder(
         }
 
         val candidates = buildList {
-            if (params.supportsEncoderHdr10) {
-                add(
-                    Triple(
-                        MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10,
-                        MediaFormat.COLOR_TRANSFER_ST2084,
-                        "HEVC 10-bit HDR10"
-                    )
-                )
-            }
-            if (params.supportsEncoderMain10 || params.supportsEncoderHdr10) {
-                add(
-                    Triple(
-                        MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
-                        MediaFormat.COLOR_TRANSFER_HLG,
-                        "HEVC 10-bit HLG"
-                    )
-                )
+            when (params.hdrColorMode) {
+                HdrColorMode.HDR10_PQ -> {
+                    if (params.supportsEncoderHdr10) {
+                        add(
+                            Triple(
+                                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10,
+                                MediaFormat.COLOR_TRANSFER_ST2084,
+                                "HEVC 10-bit • HDR10"
+                            )
+                        )
+                    }
+                    if (params.supportsEncoderMain10 || params.supportsEncoderHdr10) {
+                        add(
+                            Triple(
+                                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+                                MediaFormat.COLOR_TRANSFER_ST2084,
+                                "HEVC 10-bit • Main10"
+                            )
+                        )
+                    }
+                }
+                HdrColorMode.HLG -> {
+                    if (params.supportsEncoderMain10 || params.supportsEncoderHdr10) {
+                        add(
+                            Triple(
+                                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+                                MediaFormat.COLOR_TRANSFER_HLG,
+                                "HEVC 10-bit • HLG"
+                            )
+                        )
+                    }
+                }
+                HdrColorMode.CINE_LOG -> {
+                    if (params.supportsEncoderMain10 || params.supportsEncoderHdr10) {
+                        add(
+                            Triple(
+                                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+                                MediaFormat.COLOR_TRANSFER_HLG,
+                                "HEVC 10-bit • CineLog"
+                            )
+                        )
+                    }
+                }
             }
         }
 
@@ -93,6 +122,9 @@ class HdrVideoRecorder(
                     setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
                     setInteger(MediaFormat.KEY_COLOR_TRANSFER, transfer)
                     setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+                    if (params.hdrColorMode == HdrColorMode.HDR10_PQ) {
+                        setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, buildHdr10StaticInfo())
+                    }
                 }
 
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -123,7 +155,38 @@ class HdrVideoRecorder(
             prepareAudio()
         }
 
-        return inputSurface!!
+        val pipeline = GlHdrPipeline(
+            outputSurface = inputSurface!!,
+            width = params.width,
+            height = params.height,
+            colorMode = params.hdrColorMode.shaderMode
+        )
+        glPipeline = pipeline
+        return pipeline.start()
+    }
+
+    private fun buildHdr10StaticInfo(): ByteBuffer {
+        // 25-byte SMPTE ST 2086 CTA-861.3 static metadata (BT.2020, D65, 0.005-1000 nits, MaxCLL 1000, MaxFALL 400)
+        return ByteBuffer.allocate(25).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put(0) // descriptor type 0
+            // Display primaries (R, G, B) scaled by 50000
+            putShort(35400.toShort()) // R x = 0.708
+            putShort(14600.toShort()) // R y = 0.292
+            putShort(8500.toShort())  // G x = 0.170
+            putShort(39850.toShort()) // G y = 0.797
+            putShort(6550.toShort())  // B x = 0.131
+            putShort(2300.toShort())  // B y = 0.046
+            // White point D65
+            putShort(15635.toShort()) // x = 0.3127
+            putShort(16450.toShort()) // y = 0.3290
+            // Max / min mastering display luminance
+            putShort(1000.toShort())  // 1000 nits
+            putShort(50.toShort())    // 0.005 nits (in units of 0.0001 cd/m^2)
+            // MaxCLL / MaxFALL
+            putShort(1000.toShort())
+            putShort(400.toShort())
+            flip()
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -313,6 +376,12 @@ class HdrVideoRecorder(
     }
 
     fun release() {
+        try {
+            glPipeline?.release()
+        } catch (_: Exception) {
+        }
+        glPipeline = null
+
         try {
             videoEncoder?.stop()
         } catch (_: Exception) {

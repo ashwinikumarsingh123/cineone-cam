@@ -477,6 +477,7 @@ class Camera2Controller(
         } finally {
             cleanupRecorder(deleteFile = false)
             if (savedUri != null) {
+                MediaStoreHelper.markVideoReady(context, savedUri)
                 onVideoSaved(savedUri)
             }
             if (cameraDevice != null && previewSurface != null) {

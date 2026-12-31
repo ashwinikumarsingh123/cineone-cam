@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cineone.camera.camera.AudioBitratePreset
+import com.cineone.camera.camera.HdrColorMode
 import com.cineone.camera.camera.VideoBitratePreset
 import com.cineone.camera.camera.VideoCodecType
 import com.cineone.camera.ui.CameraUiState
@@ -51,7 +52,8 @@ fun SettingsBottomSheet(
     onSelectAudioBitrate: (AudioBitratePreset) -> Unit,
     onStabilizationChange: (Boolean) -> Unit,
     onGridChange: (Boolean) -> Unit,
-    onHdr10BitChange: (Boolean) -> Unit
+    onHdr10BitChange: (Boolean) -> Unit,
+    onSelectHdrColorMode: (HdrColorMode) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lens = state.activeLens
@@ -148,6 +150,22 @@ fun SettingsBottomSheet(
                     checked = state.hdr10BitEnabled,
                     onCheckedChange = onHdr10BitChange
                 )
+                if (state.hdr10BitEnabled) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("HDR CURVE / PROFILE")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HdrColorMode.entries.forEach { mode ->
+                            ChoiceChip(
+                                label = mode.label,
+                                selected = mode == state.hdrColorMode,
+                                onClick = { onSelectHdrColorMode(mode) }
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

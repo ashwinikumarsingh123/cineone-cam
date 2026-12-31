@@ -8,6 +8,7 @@ import com.cineone.camera.camera.AudioBitratePreset
 import com.cineone.camera.camera.CameraCapabilities
 import com.cineone.camera.camera.DeviceCapabilities
 import com.cineone.camera.camera.FlashMode
+import com.cineone.camera.camera.HdrColorMode
 import com.cineone.camera.camera.LensInfo
 import com.cineone.camera.camera.ManualCameraControls
 import com.cineone.camera.camera.MediaStoreHelper
@@ -55,6 +56,7 @@ data class CameraUiState(
     val stabilizationEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
     val hdr10BitEnabled: Boolean = false,
+    val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -91,6 +93,7 @@ data class CameraUiState(
             audioBitratePreset = audioBitrate,
             orientationHint = orientationHint,
             prefer10BitHdr = hdr10BitEnabled,
+            hdrColorMode = hdrColorMode,
             supportsEncoderHdr10 = capabilities?.supportsEncoderHdr10 == true,
             supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true
         )
@@ -242,6 +245,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setHdr10BitEnabled(enabled: Boolean) {
         _uiState.update { it.copy(hdr10BitEnabled = enabled) }
+    }
+
+    fun setHdrColorMode(mode: HdrColorMode) {
+        _uiState.update { it.copy(hdrColorMode = mode) }
     }
 
     fun setZoomRatio(zoom: Float) {
