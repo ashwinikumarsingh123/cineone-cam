@@ -55,6 +55,7 @@ data class CameraUiState(
     val audioBitrate: AudioBitratePreset = AudioBitratePreset.KBPS_256,
     val stabilizationEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
+    val focusPeakingEnabled: Boolean = false,
     val hdr10BitEnabled: Boolean = false,
     val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
     val zoomRatio: Float = 1f,
@@ -241,6 +242,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setGridEnabled(enabled: Boolean) {
         _uiState.update { it.copy(gridEnabled = enabled) }
+    }
+
+    fun setFocusPeakingEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(focusPeakingEnabled = enabled) }
     }
 
     fun setHdr10BitEnabled(enabled: Boolean) {

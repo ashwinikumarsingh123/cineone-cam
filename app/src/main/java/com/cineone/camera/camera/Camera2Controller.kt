@@ -320,11 +320,49 @@ class Camera2Controller(
                 half * 2,
                 MeteringRectangle.METERING_WEIGHT_MAX
             )
+            builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
             builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
             session.capture(builder.build(), null, backgroundHandler)
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+            session.setRepeatingRequest(builder.build(), null, backgroundHandler)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setAeAfLock(locked: Boolean, normalizedX: Float = 0.5f, normalizedY: Float = 0.5f) {
+        val lens = activeLens ?: return
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        try {
+            if (locked) {
+                val chars = cameraManager.getCameraCharacteristics(lens.cameraId)
+                val rect = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                if (rect != null) {
+                    val cx = (normalizedX.coerceIn(0f, 1f) * rect.width()).toInt()
+                    val cy = (normalizedY.coerceIn(0f, 1f) * rect.height()).toInt()
+                    val half = (minOf(rect.width(), rect.height()) * 0.08f).toInt()
+                    val meteringRect = MeteringRectangle(
+                        (cx - half).coerceAtLeast(0),
+                        (cy - half).coerceAtLeast(0),
+                        half * 2,
+                        half * 2,
+                        MeteringRectangle.METERING_WEIGHT_MAX
+                    )
+                    builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
+                    builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
+                }
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, true)
+                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            } else {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+                builder.set(
+                    CaptureRequest.CONTROL_AF_MODE,
+                    if (isRecording) CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                    else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                )
+            }
             session.setRepeatingRequest(builder.build(), null, backgroundHandler)
         } catch (_: Exception) {
         }

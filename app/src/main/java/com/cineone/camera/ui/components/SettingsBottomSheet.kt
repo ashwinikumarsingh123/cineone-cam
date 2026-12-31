@@ -52,6 +52,7 @@ fun SettingsBottomSheet(
     onSelectAudioBitrate: (AudioBitratePreset) -> Unit,
     onStabilizationChange: (Boolean) -> Unit,
     onGridChange: (Boolean) -> Unit,
+    onFocusPeakingChange: (Boolean) -> Unit,
     onHdr10BitChange: (Boolean) -> Unit,
     onSelectHdrColorMode: (HdrColorMode) -> Unit
 ) {
@@ -143,6 +144,11 @@ fun SettingsBottomSheet(
                 title = "Rule-of-Thirds Grid (3×3)",
                 checked = state.gridEnabled,
                 onCheckedChange = onGridChange
+            )
+            ToggleRow(
+                title = "Focus Peaking (Preview Only)",
+                checked = state.focusPeakingEnabled,
+                onCheckedChange = onFocusPeakingChange
             )
             if (caps?.supportsEncoderHdr10 == true || caps?.supportsEncoderMain10 == true) {
                 ToggleRow(

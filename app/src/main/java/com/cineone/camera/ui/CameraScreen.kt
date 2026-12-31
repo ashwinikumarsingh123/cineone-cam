@@ -1,15 +1,18 @@
 package com.cineone.camera.ui
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,8 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -65,8 +73,13 @@ import com.cineone.camera.ui.theme.CineRed
 import com.cineone.camera.ui.theme.CineTranslucentPill
 import com.cineone.camera.ui.theme.CineWhite
 import com.cineone.camera.ui.theme.CineYellow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun CameraScreen(
@@ -80,7 +93,10 @@ fun CameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var previewSurface by remember { mutableStateOf<android.view.Surface?>(null) }
+    var previewTextureView by remember { mutableStateOf<TextureView?>(null) }
     var focusRingPos by remember { mutableStateOf<Offset?>(null) }
+    var isAeAfLocked by remember { mutableStateOf(false) }
+    var peakingBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val controller = remember {
         Camera2Controller(
@@ -126,12 +142,41 @@ fun CameraScreen(
         )
     }
 
-    // Hide tap-to-focus ring after 3 seconds
-    LaunchedEffect(focusRingPos) {
-        if (focusRingPos != null) {
-            delay(3000)
+    // Hide tap-to-focus ring after 2 seconds (unless AE/AF locked)
+    LaunchedEffect(focusRingPos, isAeAfLocked) {
+        if (focusRingPos != null && !isAeAfLocked) {
+            delay(2000)
             focusRingPos = null
         }
+    }
+
+    // Preview-only 3x3 Sobel focus peaking overlay (never burned into recorded MP4)
+    LaunchedEffect(state.focusPeakingEnabled, previewTextureView) {
+        if (!state.focusPeakingEnabled) {
+            peakingBitmap = null
+            return@LaunchedEffect
+        }
+        while (isActive && state.focusPeakingEnabled) {
+            val tv = previewTextureView
+            if (tv != null && tv.isAvailable && tv.width > 0 && tv.height > 0) {
+                val sampleW = 160
+                val sampleH = (160f * tv.height / tv.width).toInt().coerceIn(90, 320)
+                val frame = try {
+                    tv.getBitmap(sampleW, sampleH)
+                } catch (_: Exception) {
+                    null
+                }
+                if (frame != null) {
+                    val edges = withContext(Dispatchers.Default) {
+                        computeSobelPeakingBitmap(frame)
+                    }
+                    frame.recycle()
+                    peakingBitmap = edges
+                }
+            }
+            delay(90)
+        }
+        peakingBitmap = null
     }
 
     // Safe lifecycle teardown so stock Samsung Camera is never blocked
@@ -179,6 +224,7 @@ fun CameraScreen(
             AndroidView(
                 factory = { ctx ->
                     TextureView(ctx).apply {
+                        previewTextureView = this
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(
                                 surfaceTexture: SurfaceTexture,
@@ -214,15 +260,43 @@ fun CameraScreen(
                             }
                         }
                     }
-                    .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            focusRingPos = offset
-                            val normX = offset.x / size.width.coerceAtLeast(1)
-                            val normY = offset.y / size.height.coerceAtLeast(1)
-                            controller.triggerTapToFocus(normX, normY)
-                        }
+                    .pointerInput(isAeAfLocked) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val normX = offset.x / size.width.coerceAtLeast(1)
+                                val normY = offset.y / size.height.coerceAtLeast(1)
+                                if (isAeAfLocked) {
+                                    isAeAfLocked = false
+                                    controller.setAeAfLock(false)
+                                    focusRingPos = null
+                                } else {
+                                    focusRingPos = offset
+                                    controller.triggerTapToFocus(normX, normY)
+                                }
+                            },
+                            onLongPress = { offset ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val normX = offset.x / size.width.coerceAtLeast(1)
+                                val normY = offset.y / size.height.coerceAtLeast(1)
+                                isAeAfLocked = true
+                                focusRingPos = offset
+                                controller.setAeAfLock(true, normX, normY)
+                            }
+                        )
                     }
             )
+
+            // Preview-only Focus Peaking overlay (#FFD600 yellow edges)
+            if (state.focusPeakingEnabled) {
+                peakingBitmap?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
 
             // Optional 3x3 Rule-of-Thirds Grid
             if (state.gridEnabled) {
@@ -236,14 +310,78 @@ fun CameraScreen(
                 }
             }
 
-            // Tap-to-focus yellow ring
+            // Tap-to-focus reticle + AE/AF Lock + vertical EV slider
             focusRingPos?.let { pos ->
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset((pos.x - 32.dp.toPx()).toInt(), (pos.y - 32.dp.toPx()).toInt()) }
-                        .size(64.dp)
-                        .border(2.dp, CineYellow, CircleShape)
-                )
+                val range = state.activeLens?.aeCompensationRange
+                val minEv = range?.lower ?: -6
+                val maxEv = range?.upper ?: 6
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.offset {
+                        IntOffset((pos.x - 32.dp.toPx()).toInt(), (pos.y - 32.dp.toPx()).toInt())
+                    }
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .border(2.dp, CineYellow, if (isAeAfLocked) RoundedCornerShape(6.dp) else CircleShape)
+                        )
+                        if (isAeAfLocked) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "AE/AF LOCK",
+                                color = CineBlack,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(CineYellow)
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Vertical EV drag slider
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .pointerInput(minEv, maxEv, state.evIndex) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    val delta = (-dragAmount / 18f).roundToInt()
+                                    if (delta != 0) {
+                                        viewModel.setEvIndex((state.evIndex + delta).coerceIn(minEv, maxEv))
+                                    }
+                                }
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WbSunny,
+                            contentDescription = "EV",
+                            tint = CineYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val evText = String.format(
+                            Locale.US,
+                            "%+.1f",
+                            state.evIndex * (state.activeLens?.aeCompensationStep ?: 0.1f)
+                        )
+                        Text(
+                            text = evText,
+                            color = CineWhite,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             // Top Quick-Settings Bar
@@ -441,8 +579,46 @@ fun CameraScreen(
             onSelectAudioBitrate = { viewModel.setAudioBitrate(it) },
             onStabilizationChange = { viewModel.setStabilizationEnabled(it) },
             onGridChange = { viewModel.setGridEnabled(it) },
+            onFocusPeakingChange = { viewModel.setFocusPeakingEnabled(it) },
             onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) },
             onSelectHdrColorMode = { viewModel.setHdrColorMode(it) }
         )
     }
+}
+
+private fun computeSobelPeakingBitmap(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    val luma = IntArray(w * h)
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        luma[i] = (r * 77 + g * 150 + b * 29) shr 8
+    }
+
+    val outPixels = IntArray(w * h)
+    val peakColor = 0xCCFFD600.toInt()
+    val threshold = 110
+
+    for (y in 1 until h - 1) {
+        val row = y * w
+        for (x in 1 until w - 1) {
+            val idx = row + x
+            val gx = -luma[idx - w - 1] + luma[idx - w + 1] -
+                2 * luma[idx - 1] + 2 * luma[idx + 1] -
+                luma[idx + w - 1] + luma[idx + w + 1]
+            val gy = -luma[idx - w - 1] - 2 * luma[idx - w] - luma[idx - w + 1] +
+                luma[idx + w - 1] + 2 * luma[idx + w] + luma[idx + w + 1]
+            if (abs(gx) + abs(gy) > threshold) {
+                outPixels[idx] = peakColor
+            }
+        }
+    }
+
+    return Bitmap.createBitmap(outPixels, w, h, Bitmap.Config.ARGB_8888)
 }
