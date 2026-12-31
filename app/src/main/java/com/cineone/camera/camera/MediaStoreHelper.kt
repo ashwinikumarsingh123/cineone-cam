@@ -68,12 +68,10 @@ object MediaStoreHelper {
             MediaStore.Video.Media.DATE_ADDED
         )
         return when {
-            imageUri == null -> videoUri
-            videoUri == null -> imageUri
+            imageUri == null -> videoUri?.first
+            videoUri == null -> imageUri.first
             imageUri.second >= videoUri.second -> imageUri.first
             else -> videoUri.first
-        }?.let { uri ->
-            if (uri is Pair<*, *>) null else uri
         }
     }
 

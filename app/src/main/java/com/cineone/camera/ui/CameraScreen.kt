@@ -282,7 +282,7 @@ fun CameraScreen(
             )
 
             // Live Recording Timer Pill
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = state.isRecording,
                 enter = fadeIn(),
                 exit = fadeOut(),
@@ -319,7 +319,7 @@ fun CameraScreen(
             }
 
             // Status toast message
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = state.statusMessage != null,
                 enter = fadeIn(),
                 exit = fadeOut(),
