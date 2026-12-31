@@ -50,6 +50,7 @@ data class LensInfo(
     val supportsOis: Boolean,
     val supportsEis: Boolean,
     val supportedVideoResolutions: List<VideoResolution>,
+    val supportedSlowMoProfiles: List<SlowMoProfile>,
     val supportedPhotoSizes: List<Size>
 )
 
@@ -228,6 +229,22 @@ object CameraCapabilities {
             resolutions.add(VideoResolution(1920, 1080, "FHD", listOf(30)))
         }
 
+        val slowMoProfiles = mutableListOf<SlowMoProfile>()
+        try {
+            val hsSizes = map?.highSpeedVideoSizes.orEmpty()
+            for (size in hsSizes) {
+                if (size.width > 1920 || size.height > 1080) continue
+                val ranges = map?.getHighSpeedVideoFpsRangesFor(size).orEmpty()
+                for (range in ranges) {
+                    if (range.lower == range.upper && range.upper >= 120) {
+                        slowMoProfiles.add(SlowMoProfile(size.width, size.height, range.upper, range))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        slowMoProfiles.sortWith(compareByDescending<SlowMoProfile> { it.width * it.height }.thenBy { it.fps })
+
         val photoSizes = map?.getOutputSizes(ImageFormat.JPEG)
             ?.sortedByDescending { it.width * it.height }
             ?: listOf(Size(1920, 1080))
@@ -254,6 +271,7 @@ object CameraCapabilities {
             supportsOis = supportsOis,
             supportsEis = supportsEis,
             supportedVideoResolutions = resolutions,
+            supportedSlowMoProfiles = slowMoProfiles,
             supportedPhotoSizes = photoSizes
         )
     }

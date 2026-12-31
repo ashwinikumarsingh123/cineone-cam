@@ -13,6 +13,7 @@ import com.cineone.camera.camera.LensInfo
 import com.cineone.camera.camera.ManualCameraControls
 import com.cineone.camera.camera.MediaStoreHelper
 import com.cineone.camera.camera.QrResult
+import com.cineone.camera.camera.SlowMoProfile
 import com.cineone.camera.camera.VideoBitratePreset
 import com.cineone.camera.camera.VideoCodecType
 import com.cineone.camera.camera.VideoRecordingParams
@@ -30,7 +31,8 @@ enum class CameraMode(val label: String) {
     PHOTO("PHOTO"),
     VIDEO("VIDEO"),
     PRO_VIDEO("PRO VIDEO"),
-    HYPERLAPSE("HYPERLAPSE")
+    HYPERLAPSE("HYPERLAPSE"),
+    SLOW_MOTION("SLOW-MO")
 }
 
 enum class HyperlapseSpeed(val label: String, val factor: Int) {
@@ -91,6 +93,7 @@ data class CameraUiState(
     val showFilterBar: Boolean = false,
     val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_9_16,
     val selectedHyperlapseSpeed: HyperlapseSpeed = HyperlapseSpeed.X8,
+    val selectedSlowMoProfile: SlowMoProfile? = null,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -398,6 +401,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun setHyperlapseSpeed(speed: HyperlapseSpeed) {
         prefs.savedHyperlapseSpeed = speed.name
         _uiState.update { it.copy(selectedHyperlapseSpeed = speed) }
+    }
+
+    fun setSlowMoProfile(profile: SlowMoProfile) {
+        _uiState.update { it.copy(selectedSlowMoProfile = profile) }
     }
 
     fun setKeepMode(keep: Boolean) {

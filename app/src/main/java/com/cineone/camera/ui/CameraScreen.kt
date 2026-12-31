@@ -940,6 +940,49 @@ fun CameraScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
+                if (state.mode == CameraMode.SLOW_MOTION) {
+                    val profiles = state.activeLens?.supportedSlowMoProfiles.orEmpty()
+                    if (profiles.isEmpty()) {
+                        Text(
+                            text = "High-speed video not supported on this lens",
+                            color = CineWhite,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CineTranslucentPill)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    } else {
+                        val activeProfile = state.selectedSlowMoProfile ?: profiles.first()
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(CineTranslucentPill)
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            items(profiles) { profile ->
+                                val selected = profile == activeProfile
+                                Text(
+                                    text = "${profile.label} (${profile.slowdownMultiplier}x)",
+                                    color = if (selected) CineBlack else CineWhite,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) CineYellow else Color.Transparent)
+                                        .clickable(enabled = !state.isRecording) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.setSlowMoProfile(profile)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
                 if (state.mode == CameraMode.PRO_VIDEO) {
                     ProControlStrip(
                         lens = state.activeLens,
@@ -978,6 +1021,23 @@ fun CameraScreen(
                         soundPlayer.playStopRecording()
                         controller.stopRecording()
                         viewModel.stopRecordingState()
+                    } else if (state.mode == CameraMode.SLOW_MOTION) {
+                        val profiles = state.activeLens?.supportedSlowMoProfiles.orEmpty()
+                        val profile = state.selectedSlowMoProfile ?: profiles.firstOrNull()
+                        if (profile != null) {
+                            soundPlayer.playStartRecording()
+                            val started = controller.startSlowMoRecording(
+                                profile = profile,
+                                onRecordingStarted = { label ->
+                                    viewModel.setActiveRecordingLabel(label)
+                                }
+                            )
+                            if (started) {
+                                viewModel.startRecordingState()
+                            }
+                        } else {
+                            viewModel.setStatusMessage("High-speed video not supported on this lens")
+                        }
                     } else {
                         soundPlayer.playStartRecording()
                         val started = controller.startRecording(

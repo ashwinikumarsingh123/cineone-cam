@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
@@ -573,6 +574,105 @@ class Camera2Controller(
             true
         } catch (e: Exception) {
             onError(e.message ?: "Unable to start video encoder")
+            cleanupRecorder(deleteFile = true)
+            false
+        }
+    }
+
+    fun startSlowMoRecording(
+        profile: SlowMoProfile,
+        onRecordingStarted: (String) -> Unit = {}
+    ): Boolean {
+        val device = cameraDevice ?: return false
+        val preview = previewSurface ?: return false
+        if (isRecording) return false
+
+        return try {
+            val uri = MediaStoreHelper.createVideoUri(context) ?: run {
+                onError("Unable to create slow-mo video file in MediaStore")
+                return false
+            }
+            val pfd = context.contentResolver.openFileDescriptor(uri, "w") ?: run {
+                MediaStoreHelper.deleteUriQuietly(context, uri)
+                onError("Unable to open slow-mo output descriptor")
+                return false
+            }
+
+            recordingUri = uri
+            recordingPfd = pfd
+
+            val orientationHint = try {
+                val chars = activeLens?.cameraId?.let { id ->
+                    cameraManager.getCameraCharacteristics(id)
+                }
+                val sensorOrientation = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                @Suppress("DEPRECATION")
+                val displayRotationDeg = when (wm.defaultDisplay?.rotation) {
+                    Surface.ROTATION_90 -> 90
+                    Surface.ROTATION_180 -> 180
+                    Surface.ROTATION_270 -> 270
+                    else -> 0
+                }
+                val facing = chars?.get(CameraCharacteristics.LENS_FACING)
+                if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                    (sensorOrientation + displayRotationDeg) % 360
+                } else {
+                    (sensorOrientation - displayRotationDeg + 360) % 360
+                }
+            } catch (_: Exception) {
+                90
+            }
+
+            val recorder = SlowMoRecorder.buildMediaRecorder(
+                context = context,
+                outputFd = pfd.fileDescriptor,
+                profile = profile,
+                orientationHint = orientationHint
+            )
+            mediaRecorder = recorder
+            val recordSurface = recorder.surface
+            val targets = listOf(preview, recordSurface)
+
+            @Suppress("DEPRECATION")
+            device.createConstrainedHighSpeedCaptureSession(
+                targets,
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        val hsSession = session as? CameraConstrainedHighSpeedCaptureSession ?: run {
+                            onError("High-speed session unavailable")
+                            cleanupRecorder(deleteFile = true)
+                            return
+                        }
+                        captureSession = hsSession
+                        try {
+                            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                                addTarget(preview)
+                                addTarget(recordSurface)
+                                set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, profile.fpsRange)
+                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                            }
+                            val requestList = hsSession.createHighSpeedRequestList(builder.build())
+                            hsSession.setRepeatingBurst(requestList, null, backgroundHandler)
+                            recorder.start()
+                            isRecording = true
+                            onRecordingStarted("SLOW-MO ${profile.fps}fps (${profile.slowdownMultiplier}x)")
+                        } catch (e: Exception) {
+                            onError(e.message ?: "Failed to start slow-mo recording")
+                            cleanupRecorder(deleteFile = true)
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) {
+                        onError("High-speed session configuration failed")
+                        cleanupRecorder(deleteFile = true)
+                    }
+                },
+                backgroundHandler
+            )
+            true
+        } catch (e: Exception) {
+            onError(e.message ?: "Unable to start slow-mo recorder")
             cleanupRecorder(deleteFile = true)
             false
         }
