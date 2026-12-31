@@ -133,7 +133,12 @@ class HdrVideoRecorder(
                     setInteger(MediaFormat.KEY_COLOR_TRANSFER, transfer)
                     setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
                     if (params.hdrColorMode == HdrColorMode.HDR10_PQ) {
-                        setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, buildHdr10StaticInfo())
+                        val hdrStaticInfo = buildHdr10StaticInfo()
+                        val hex = (0 until hdrStaticInfo.limit())
+                            .joinToString(" ") { idx -> "%02X".format(hdrStaticInfo.get(idx)) }
+                        Log.d("HdrVideoRecorder", "KEY_HDR_STATIC_INFO (25 bytes): $hex")
+                        hdrStaticInfo.rewind()
+                        setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, hdrStaticInfo)
                     }
                 }
 
