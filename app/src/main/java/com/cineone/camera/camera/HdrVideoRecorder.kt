@@ -10,6 +10,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.os.Build
+import android.util.Log
 import android.view.Surface
 import java.io.FileDescriptor
 import java.nio.ByteBuffer
@@ -156,6 +157,7 @@ class HdrVideoRecorder(
         }
 
         videoEncoder = configuredCodec
+        Log.d("HdrVideoRecorder", "Setting MediaMuxer orientationHint=$videoOrientationDegrees")
         muxer = MediaMuxer(outputFd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
             setOrientationHint(videoOrientationDegrees)
         }
@@ -216,26 +218,28 @@ class HdrVideoRecorder(
     }
 
     private fun buildHdr10StaticInfo(): ByteBuffer {
-        // 25-byte SMPTE ST 2086 CTA-861.3 static metadata (BT.2020, D65, 0.005-1000 nits, MaxCLL 1000, MaxFALL 400)
+        // 25-byte SMPTE ST 2086 CTA-861.3 static metadata (BT.2020, D65, 0.0050-1000 cd/m^2, MaxCLL 1000, MaxFALL 400)
         return ByteBuffer.allocate(25).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put(0) // descriptor type 0
-            // Display primaries (R, G, B) scaled by 50000
-            putShort(35400.toShort()) // R x = 0.708
-            putShort(14600.toShort()) // R y = 0.292
+            put(0.toByte()) // Byte 0: Static Metadata Descriptor Type 1
+            // Bytes 1..12: Display primaries in G, B, R order (units of 0.00002)
             putShort(8500.toShort())  // G x = 0.170
             putShort(39850.toShort()) // G y = 0.797
             putShort(6550.toShort())  // B x = 0.131
             putShort(2300.toShort())  // B y = 0.046
-            // White point D65
+            putShort(35400.toShort()) // R x = 0.708
+            putShort(14600.toShort()) // R y = 0.292
+            // Bytes 13..16: White point D65
             putShort(15635.toShort()) // x = 0.3127
             putShort(16450.toShort()) // y = 0.3290
-            // Max / min mastering display luminance
-            putShort(1000.toShort())  // 1000 nits
-            putShort(50.toShort())    // 0.005 nits (in units of 0.0001 cd/m^2)
-            // MaxCLL / MaxFALL
+            // Bytes 17..18: Max mastering display luminance (cd/m^2)
             putShort(1000.toShort())
+            // Bytes 19..20: Min mastering display luminance (units of 0.0001 cd/m^2 -> 50 = 0.0050 cd/m^2)
+            putShort(50.toShort())
+            // Bytes 21..22: MaxCLL
+            putShort(1000.toShort())
+            // Bytes 23..24: MaxFALL
             putShort(400.toShort())
-            flip()
+            rewind()
         }
     }
 

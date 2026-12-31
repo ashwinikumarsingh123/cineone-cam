@@ -19,7 +19,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.view.Surface
+import android.view.WindowManager
 
 enum class FlashMode {
     OFF, ON, AUTO, TORCH
@@ -380,10 +382,26 @@ class Camera2Controller(
                 var preparedHdr: HdrVideoRecorder? = null
                 var hdrFailureReason: String? = null
                 val orientationDegrees = try {
-                    activeLens?.cameraId?.let { id ->
+                    val chars = activeLens?.cameraId?.let { id ->
                         cameraManager.getCameraCharacteristics(id)
-                            .get(CameraCharacteristics.SENSOR_ORIENTATION)
-                    } ?: params.orientationHint
+                    }
+                    val sensorOrientation = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                    val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                    @Suppress("DEPRECATION")
+                    val displayRotationDeg = when (wm.defaultDisplay?.rotation) {
+                        Surface.ROTATION_90 -> 90
+                        Surface.ROTATION_180 -> 180
+                        Surface.ROTATION_270 -> 270
+                        else -> 0
+                    }
+                    val facing = chars?.get(CameraCharacteristics.LENS_FACING)
+                    val computed = if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                        (sensorOrientation + displayRotationDeg) % 360
+                    } else {
+                        (sensorOrientation - displayRotationDeg + 360) % 360
+                    }
+                    Log.d("Camera2Controller", "HDR videoOrientationDegrees=$computed (sensor=$sensorOrientation, display=$displayRotationDeg)")
+                    computed
                 } catch (_: Exception) {
                     params.orientationHint
                 }
