@@ -379,10 +379,20 @@ class Camera2Controller(
             if (wantsHdr) {
                 var preparedHdr: HdrVideoRecorder? = null
                 var hdrFailureReason: String? = null
+                val orientationDegrees = try {
+                    activeLens?.cameraId?.let { id ->
+                        cameraManager.getCameraCharacteristics(id)
+                            .get(CameraCharacteristics.SENSOR_ORIENTATION)
+                    } ?: params.orientationHint
+                } catch (_: Exception) {
+                    params.orientationHint
+                }
+
                 val hdrSurface = try {
                     val hdr = HdrVideoRecorder(
                         outputFd = pfd.fileDescriptor,
                         params = params,
+                        videoOrientationDegrees = orientationDegrees,
                         onStatusUpdated = { status ->
                             onRecordingStarted(status)
                         }

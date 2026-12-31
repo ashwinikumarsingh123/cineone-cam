@@ -47,6 +47,7 @@ class GlHdrPipeline(
 
     private val texMatrix = FloatArray(16)
     private val released = AtomicBoolean(false)
+    private var startTimestampNs: Long = -1L
 
     private val vertexCoords: FloatBuffer = floatArrayOf(
         -1f, -1f,
@@ -63,6 +64,7 @@ class GlHdrPipeline(
     ).toFloatBuffer()
 
     fun start(): Surface {
+        startTimestampNs = -1L
         val thread = HandlerThread("GLHdrThread").also { it.start() }
         glThread = thread
         val handler = Handler(thread.looper)
@@ -207,7 +209,12 @@ class GlHdrPipeline(
             st.updateTexImage()
             st.getTransformMatrix(texMatrix)
 
-            EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, st.timestamp)
+            val rawTs = st.timestamp
+            if (startTimestampNs < 0L) {
+                startTimestampNs = rawTs
+            }
+            val presentationTimeNs = (rawTs - startTimestampNs).coerceAtLeast(0L)
+            EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationTimeNs)
 
             GLES20.glViewport(0, 0, width, height)
             GLES20.glClearColor(0f, 0f, 0f, 1f)

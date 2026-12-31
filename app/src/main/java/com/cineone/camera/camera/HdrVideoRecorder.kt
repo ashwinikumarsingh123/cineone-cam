@@ -20,6 +20,7 @@ import kotlin.concurrent.thread
 class HdrVideoRecorder(
     private val outputFd: FileDescriptor,
     private val params: VideoRecordingParams,
+    private val videoOrientationDegrees: Int = 90,
     private val onStatusUpdated: (String) -> Unit = {}
 ) {
     private var videoEncoder: MediaCodec? = null
@@ -33,6 +34,7 @@ class HdrVideoRecorder(
     private var audioTrackIndex = -1
     private var muxerStarted = false
     private val muxerLock = Any()
+    private var firstVideoPtsUs: Long = -1L
 
     private val isRunning = AtomicBoolean(false)
     private var videoThread: Thread? = null
@@ -155,7 +157,7 @@ class HdrVideoRecorder(
 
         videoEncoder = configuredCodec
         muxer = MediaMuxer(outputFd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
-            setOrientationHint(params.orientationHint)
+            setOrientationHint(videoOrientationDegrees)
         }
 
         if (params.audioEnabled) {
@@ -328,6 +330,11 @@ class HdrVideoRecorder(
                     if (outBuf != null && bufferInfo.size > 0 &&
                         (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                     ) {
+                        if (firstVideoPtsUs < 0L) {
+                            firstVideoPtsUs = bufferInfo.presentationTimeUs
+                        }
+                        bufferInfo.presentationTimeUs =
+                            (bufferInfo.presentationTimeUs - firstVideoPtsUs).coerceAtLeast(0L)
                         synchronized(muxerLock) {
                             if (muxerStarted && videoTrackIndex >= 0) {
                                 outBuf.position(bufferInfo.offset)
