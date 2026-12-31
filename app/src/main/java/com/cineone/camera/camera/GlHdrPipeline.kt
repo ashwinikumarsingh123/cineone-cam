@@ -12,6 +12,7 @@ import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,6 +53,7 @@ class GlHdrPipeline(
 
     private val texMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
+    private var loggedFirstFrame = false
     private val released = AtomicBoolean(false)
     private var startTimestampNs: Long = -1L
 
@@ -85,8 +87,12 @@ class GlHdrPipeline(
                 initGl()
                 Matrix.setIdentityM(mvpMatrix, 0)
                 if (rotationDegrees != 0f) {
-                    Matrix.rotateM(mvpMatrix, 0, -rotationDegrees, 0f, 0f, 1f)
+                    Matrix.rotateM(mvpMatrix, 0, rotationDegrees, 0f, 0f, 1f)
                 }
+                Log.d(
+                    "GlHdrPipeline",
+                    "Init: camera=${cameraWidth}x${cameraHeight}, encoder=${encoderWidth}x${encoderHeight}, rotationDegrees=$rotationDegrees"
+                )
                 val st = SurfaceTexture(oesTextureId).apply {
                     setDefaultBufferSize(cameraWidth, cameraHeight)
                     setOnFrameAvailableListener({ renderFrame() }, handler)
@@ -219,6 +225,10 @@ class GlHdrPipeline(
         try {
             st.updateTexImage()
             st.getTransformMatrix(texMatrix)
+            if (!loggedFirstFrame) {
+                loggedFirstFrame = true
+                Log.d("GlHdrPipeline", "First frame stMatrix=${texMatrix.joinToString(", ") { "%.3f".format(it) }}")
+            }
 
             val rawTs = st.timestamp
             if (startTimestampNs < 0L) {
