@@ -72,4 +72,8 @@ class CameraPreferences(context: Context) {
     var savedFocusPeaking: Boolean
         get() = prefs.getBoolean("saved_focus_peaking", false)
         set(value) = prefs.edit().putBoolean("saved_focus_peaking", value).apply()
+
+    var savedAspectRatio: String?
+        get() = prefs.getString("saved_aspect_ratio", null)
+        set(value) = prefs.edit().putString("saved_aspect_ratio", value).apply()
 }

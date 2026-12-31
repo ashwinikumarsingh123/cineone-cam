@@ -48,6 +48,13 @@ enum class CineFilter(val shaderId: Int, val label: String) {
     VIVID_HDR(5, "Vivid")
 }
 
+enum class AspectRatioMode(val label: String) {
+    RATIO_9_16("9:16"),
+    RATIO_3_4("3:4"),
+    RATIO_1_1("1:1"),
+    RATIO_FULL("Full")
+}
+
 data class CameraUiState(
     val capabilities: DeviceCapabilities? = null,
     val isFrontCamera: Boolean = false,
@@ -71,6 +78,7 @@ data class CameraUiState(
     val selectedFilter: CineFilter = CineFilter.NONE,
     val filterIntensity: Float = 0.8f,
     val showFilterBar: Boolean = false,
+    val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_9_16,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -116,7 +124,8 @@ data class CameraUiState(
             supportsEncoderHdr10 = capabilities?.supportsEncoderHdr10 == true,
             supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true,
             filterType = selectedFilter.shaderId,
-            filterIntensity = filterIntensity
+            filterIntensity = filterIntensity,
+            aspectRatioLabel = aspectRatio.label
         )
     }
 }
@@ -348,6 +357,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleQuickMenu() {
         _uiState.update { it.copy(showQuickMenu = !it.showQuickMenu) }
+    }
+
+    fun cycleAspectRatio() {
+        _uiState.update { state ->
+            val all = AspectRatioMode.entries
+            val next = all[(all.indexOf(state.aspectRatio) + 1) % all.size]
+            prefs.savedAspectRatio = next.name
+            state.copy(aspectRatio = next)
+        }
     }
 
     fun setKeepMode(keep: Boolean) {

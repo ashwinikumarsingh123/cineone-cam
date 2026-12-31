@@ -280,15 +280,22 @@ class Camera2Controller(
             builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
         }
 
-        // Video Stabilization
-        builder.set(
-            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-            if (isVideo && controls.stabilizationEnabled) {
-                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-            } else {
-                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+        // Stabilization: prefer hardware OIS exclusively so Samsung HAL doesn't drop it
+        if (controls.stabilizationEnabled && lens.supportsOis) {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+            Log.d("Camera2Controller", "Stabilization active: OIS (EIS=OFF)")
+        } else if (controls.stabilizationEnabled && lens.supportsEis && isVideo) {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+            Log.d("Camera2Controller", "Stabilization active: EIS (OIS=OFF)")
+        } else {
+            if (lens.supportsOis) {
+                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)
             }
-        )
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+            Log.d("Camera2Controller", "Stabilization active: None")
+        }
 
         // Zoom
         val clampedZoom = lens.zoomRatioRange.clamp(controls.zoomRatio)

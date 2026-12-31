@@ -365,6 +365,22 @@ fun CameraScreen(
                 }
             }
 
+            // Aspect ratio framing mask (keeps preview 1:1 unstretched)
+            if (state.aspectRatio == AspectRatioMode.RATIO_1_1 || state.aspectRatio == AspectRatioMode.RATIO_3_4) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val targetHeight = if (state.aspectRatio == AspectRatioMode.RATIO_1_1) {
+                        size.width
+                    } else {
+                        size.width * (4f / 3f)
+                    }
+                    val barHeight = ((size.height - targetHeight) / 2f).coerceAtLeast(0f)
+                    if (barHeight > 0f) {
+                        drawRect(color = Color.Black.copy(alpha = 0.85f), topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(size.width, barHeight))
+                        drawRect(color = Color.Black.copy(alpha = 0.85f), topLeft = Offset(0f, size.height - barHeight), size = androidx.compose.ui.geometry.Size(size.width, barHeight))
+                    }
+                }
+            }
+
             // Tap-to-focus reticle + AE/AF Lock + vertical EV slider
             focusRingPos?.let { pos ->
                 val range = state.activeLens?.aeCompensationRange
@@ -712,6 +728,16 @@ fun CameraScreen(
                                                     ?: 30
                                                 viewModel.selectResolutionAndFps(nextRes, nextFps)
                                             }
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = state.aspectRatio.label,
+                                        active = state.aspectRatio != AspectRatioMode.RATIO_9_16,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.cycleAspectRatio()
                                         }
                                     )
                                 }

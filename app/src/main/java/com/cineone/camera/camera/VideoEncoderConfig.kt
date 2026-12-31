@@ -43,7 +43,8 @@ data class VideoRecordingParams(
     val supportsEncoderHdr10: Boolean = false,
     val supportsEncoderMain10: Boolean = false,
     val filterType: Int = 0,
-    val filterIntensity: Float = 0.8f
+    val filterIntensity: Float = 0.8f,
+    val aspectRatioLabel: String = "9:16"
 )
 
 object VideoEncoderConfig {

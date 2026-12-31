@@ -47,6 +47,8 @@ data class LensInfo(
     val zoomRatioRange: Range<Float>,
     val supportsHlg10: Boolean,
     val supportsHdr10: Boolean,
+    val supportsOis: Boolean,
+    val supportsEis: Boolean,
     val supportedVideoResolutions: List<VideoResolution>,
     val supportedPhotoSizes: List<Size>
 )
@@ -196,6 +198,11 @@ object CameraCapabilities {
             Pair(false, false)
         }
 
+        val oisModes = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: IntArray(0)
+        val supportsOis = oisModes.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
+        val eisModes = chars.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES) ?: IntArray(0)
+        val supportsEis = eisModes.contains(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+
         val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val fpsRanges = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray()
         val availableFps = fpsRanges
@@ -244,6 +251,8 @@ object CameraCapabilities {
             zoomRatioRange = zoomRange,
             supportsHlg10 = supportsHlg10,
             supportsHdr10 = supportsHdr10,
+            supportsOis = supportsOis,
+            supportsEis = supportsEis,
             supportedVideoResolutions = resolutions,
             supportedPhotoSizes = photoSizes
         )
