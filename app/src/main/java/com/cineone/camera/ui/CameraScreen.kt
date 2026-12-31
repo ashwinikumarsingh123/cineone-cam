@@ -14,6 +14,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -43,13 +45,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -124,6 +130,7 @@ fun CameraScreen(
     var focusRingPos by remember { mutableStateOf<Offset?>(null) }
     var isAeAfLocked by remember { mutableStateOf(false) }
     var peakingBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showMoreDrawer by remember { mutableStateOf(false) }
 
     val controller = remember {
         Camera2Controller(
@@ -1077,15 +1084,82 @@ fun CameraScreen(
                     )
                 }
             }
+            // One UI-style MORE drawer floating above the bottom mode dock
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showMoreDrawer && !state.isRecording,
+                enter = slideInVertically { it / 2 } + fadeIn(),
+                exit = slideOutVertically { it / 2 } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xE6141416))
+                        .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(28.dp))
+                        .padding(horizontal = 12.dp, vertical = 18.dp)
+                ) {
+                    MoreModeTile(
+                        label = "Night",
+                        icon = Icons.Rounded.Bedtime,
+                        selected = state.mode == CameraMode.NIGHT,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setMode(CameraMode.NIGHT)
+                            showMoreDrawer = false
+                        }
+                    )
+                    MoreModeTile(
+                        label = "Macro",
+                        icon = Icons.Rounded.LocalFlorist,
+                        selected = state.mode == CameraMode.MACRO,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setMode(CameraMode.MACRO)
+                            showMoreDrawer = false
+                        }
+                    )
+                    MoreModeTile(
+                        label = "Slow Mo",
+                        icon = Icons.Rounded.SlowMotionVideo,
+                        selected = state.mode == CameraMode.SLOW_MOTION,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setMode(CameraMode.SLOW_MOTION)
+                            showMoreDrawer = false
+                        }
+                    )
+                    MoreModeTile(
+                        label = "Hyperlapse",
+                        icon = Icons.Rounded.Timelapse,
+                        selected = state.mode == CameraMode.HYPERLAPSE,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setMode(CameraMode.HYPERLAPSE)
+                            showMoreDrawer = false
+                        }
+                    )
+                }
+            }
         }
 
         // Bottom Camera Deck
         BottomCameraDeck(
             mode = state.mode,
             isRecording = state.isRecording,
+            showMoreDrawer = showMoreDrawer,
             onSelectMode = { mode ->
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showMoreDrawer = false
                 viewModel.setMode(mode)
+            },
+            onToggleMore = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showMoreDrawer = !showMoreDrawer
             },
             onShutterClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1179,6 +1253,43 @@ private fun QuickMenuChip(
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     )
+}
+
+@Composable
+private fun MoreModeTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color(0x28FFD600) else Color(0xFF1F1F23))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) CineYellow else CineWhite,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = if (selected) CineYellow else CineWhite,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
 }
 
 private fun computeSobelPeakingBitmap(src: Bitmap): Bitmap {
