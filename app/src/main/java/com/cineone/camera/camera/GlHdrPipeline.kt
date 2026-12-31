@@ -28,7 +28,9 @@ class GlHdrPipeline(
     private val encoderWidth: Int,
     private val encoderHeight: Int,
     private val colorMode: Int,
-    private val rotationDegrees: Float = 0f
+    private val rotationDegrees: Float = 0f,
+    @Volatile var filterType: Int = 0,
+    @Volatile var filterIntensity: Float = 0.8f
 ) {
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
@@ -44,6 +46,8 @@ class GlHdrPipeline(
     private var uMvpMatrixLoc = -1
     private var uTexMatrixLoc = -1
     private var uColorModeLoc = -1
+    private var uFilterTypeLoc = -1
+    private var uFilterIntensityLoc = -1
 
     private var surfaceTexture: SurfaceTexture? = null
     var inputSurface: Surface? = null
@@ -191,6 +195,8 @@ class GlHdrPipeline(
         uMvpMatrixLoc = GLES20.glGetUniformLocation(programId, "uMvpMatrix")
         uTexMatrixLoc = GLES20.glGetUniformLocation(programId, "uTexMatrix")
         uColorModeLoc = GLES20.glGetUniformLocation(programId, "uColorMode")
+        uFilterTypeLoc = GLES20.glGetUniformLocation(programId, "uFilterType")
+        uFilterIntensityLoc = GLES20.glGetUniformLocation(programId, "uFilterIntensity")
 
         val textures = IntArray(1)
         GLES20.glGenTextures(1, textures, 0)
@@ -245,6 +251,8 @@ class GlHdrPipeline(
             GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
             GLES20.glUniform1i(uColorModeLoc, colorMode)
+            GLES20.glUniform1i(uFilterTypeLoc, filterType)
+            GLES20.glUniform1f(uFilterIntensityLoc, filterIntensity.coerceIn(0f, 1f))
 
             GLES20.glEnableVertexAttribArray(aPositionLoc)
             GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 0, vertexCoords)
@@ -360,11 +368,41 @@ class GlHdrPipeline(
             varying vec2 vTexCoord;
             uniform samplerExternalOES sTexture;
             uniform int uColorMode;
+            uniform int uFilterType;
+            uniform float uFilterIntensity;
 
             vec3 srgbToLinear(vec3 c) {
                 vec3 lo = c / 12.92;
                 vec3 hi = pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4));
                 return mix(lo, hi, step(vec3(0.04045), c));
+            }
+
+            vec3 applyCineFilter(vec3 lin, int type) {
+                float luma = dot(lin, vec3(0.2126, 0.7152, 0.0722));
+                if (type == 1) {
+                    // CINE_TEAL_ORANGE: cool teal shadows, warm amber highlights, gentle S-curve
+                    vec3 shadows = vec3(0.86, 1.02, 1.12);
+                    vec3 highlights = vec3(1.12, 1.02, 0.88);
+                    vec3 graded = lin * mix(shadows, highlights, smoothstep(0.08, 0.65, luma));
+                    return clamp(graded * graded * 0.15 + graded * 0.90, 0.0, 1.0);
+                } else if (type == 2) {
+                    // FILM_WARM: golden warmth, slightly lifted blacks, softened highlights
+                    vec3 warm = lin * vec3(1.10, 1.02, 0.88) + vec3(0.015, 0.010, 0.005);
+                    return clamp(warm / (warm + vec3(0.12)) * 1.12, 0.0, 1.0);
+                } else if (type == 3) {
+                    // NOIR_BW: high-contrast monochrome Rec.709 luminance
+                    float contrast = clamp((luma - 0.18) * 1.35 + 0.18, 0.0, 1.0);
+                    return vec3(contrast);
+                } else if (type == 4) {
+                    // MOODY_GREEN: desaturated greens, muted highlights
+                    vec3 desat = mix(vec3(luma), lin, 0.68);
+                    return clamp(desat * vec3(0.94, 0.99, 0.93) * 0.95, 0.0, 1.0);
+                } else if (type == 5) {
+                    // VIVID_HDR: vibrance boost + clean micro-contrast
+                    vec3 sat = mix(vec3(luma), lin, 1.24);
+                    return clamp(sat * 1.04 - vec3(0.01), 0.0, 1.0);
+                }
+                return lin;
             }
 
             vec3 rec709ToBt2020(vec3 c) {
@@ -407,6 +445,10 @@ class GlHdrPipeline(
             void main() {
                 vec4 src = texture2D(sTexture, vTexCoord);
                 vec3 lin709 = srgbToLinear(src.rgb);
+                if (uFilterType > 0 && uFilterIntensity > 0.0) {
+                    vec3 filtered = applyCineFilter(lin709, uFilterType);
+                    lin709 = mix(lin709, filtered, clamp(uFilterIntensity, 0.0, 1.0));
+                }
                 vec3 lin2020 = rec709ToBt2020(lin709);
                 vec3 outColor;
                 if (uColorMode == 0) {

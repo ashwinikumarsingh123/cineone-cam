@@ -41,7 +41,9 @@ data class VideoRecordingParams(
     val prefer10BitHdr: Boolean = false,
     val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
     val supportsEncoderHdr10: Boolean = false,
-    val supportsEncoderMain10: Boolean = false
+    val supportsEncoderMain10: Boolean = false,
+    val filterType: Int = 0,
+    val filterIntensity: Float = 0.8f
 )
 
 object VideoEncoderConfig {

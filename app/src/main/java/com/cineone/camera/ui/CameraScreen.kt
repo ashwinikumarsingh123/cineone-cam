@@ -10,11 +10,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,11 +27,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -140,6 +148,11 @@ fun CameraScreen(
             state.activeControls,
             isVideo = state.mode != CameraMode.PHOTO
         )
+    }
+
+    // Push live filter updates to GlHdrPipeline
+    LaunchedEffect(state.selectedFilter, state.filterIntensity) {
+        controller.updateFilter(state.selectedFilter.shaderId, state.filterIntensity)
     }
 
     // Hide tap-to-focus ring after 2 seconds (unless AE/AF locked)
@@ -485,7 +498,7 @@ fun CameraScreen(
                 )
             }
 
-            // Bottom floating stack inside viewfinder: Lens pills + Pro control strip
+            // Bottom floating stack inside viewfinder: Filter bar + Lens pills + Pro control strip
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -493,17 +506,113 @@ fun CameraScreen(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (!state.isFrontCamera) {
-                    LensSelectorPills(
-                        lenses = state.capabilities?.rearLenses.orEmpty(),
-                        activeLens = state.activeLens,
-                        onSelectLens = { lens ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.selectLens(lens)
+                if (state.showFilterBar) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CineTranslucentPill)
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (state.selectedFilter != CineFilter.NONE) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = "${(state.filterIntensity * 100).toInt()}%",
+                                    color = CineYellow,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(38.dp)
+                                )
+                                Slider(
+                                    value = state.filterIntensity,
+                                    onValueChange = { viewModel.setFilterIntensity(it) },
+                                    valueRange = 0f..1f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = CineYellow,
+                                        activeTrackColor = CineYellow,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
+                            items(CineFilter.entries) { filter ->
+                                val isSelected = filter == state.selectedFilter
+                                Text(
+                                    text = filter.label,
+                                    color = if (isSelected) CineBlack else CineWhite,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isSelected) CineYellow else Color.White.copy(alpha = 0.12f))
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.setSelectedFilter(filter)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (!state.isFrontCamera) {
+                        LensSelectorPills(
+                            lenses = state.capabilities?.rearLenses.orEmpty(),
+                            activeLens = state.activeLens,
+                            onSelectLens = { lens ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectLens(lens)
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+
+                    // Filter toggle icon
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (state.showFilterBar || state.selectedFilter != CineFilter.NONE) CineYellow
+                                else CineTranslucentPill
+                            )
+                            .clickable {
+                                soundPlayer.playUiClick(view)
+                                viewModel.toggleFilterBar()
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Filters",
+                            tint = if (state.showFilterBar || state.selectedFilter != CineFilter.NONE) CineBlack else CineWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
 
                 if (state.mode == CameraMode.PRO_VIDEO) {
                     ProControlStrip(

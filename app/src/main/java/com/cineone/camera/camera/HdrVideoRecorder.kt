@@ -185,7 +185,9 @@ class HdrVideoRecorder(
             encoderWidth = encoderWidth,
             encoderHeight = encoderHeight,
             colorMode = params.hdrColorMode.shaderMode,
-            rotationDegrees = videoOrientationDegrees.toFloat()
+            rotationDegrees = videoOrientationDegrees.toFloat(),
+            filterType = params.filterType,
+            filterIntensity = params.filterIntensity
         )
         glPipeline = pipeline
         val camSurface = pipeline.start()
@@ -289,6 +291,11 @@ class HdrVideoRecorder(
             minBufSize * 2
         )
         audioRecord = aRecord
+    }
+
+    fun updateFilter(filterType: Int, intensity: Float) {
+        glPipeline?.filterType = filterType
+        glPipeline?.filterIntensity = intensity.coerceIn(0f, 1f)
     }
 
     fun start() {

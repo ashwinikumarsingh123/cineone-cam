@@ -38,6 +38,15 @@ enum class ProTab(val label: String) {
     WB("WB")
 }
 
+enum class CineFilter(val shaderId: Int, val label: String) {
+    NONE(0, "Original"),
+    CINE_TEAL_ORANGE(1, "Teal & Orange"),
+    FILM_WARM(2, "Warm Film"),
+    NOIR_BW(3, "Noir B&W"),
+    MOODY_GREEN(4, "Moody"),
+    VIVID_HDR(5, "Vivid")
+}
+
 data class CameraUiState(
     val capabilities: DeviceCapabilities? = null,
     val isFrontCamera: Boolean = false,
@@ -58,6 +67,9 @@ data class CameraUiState(
     val focusPeakingEnabled: Boolean = false,
     val hdr10BitEnabled: Boolean = false,
     val hdrColorMode: HdrColorMode = HdrColorMode.HDR10_PQ,
+    val selectedFilter: CineFilter = CineFilter.NONE,
+    val filterIntensity: Float = 0.8f,
+    val showFilterBar: Boolean = false,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -96,7 +108,9 @@ data class CameraUiState(
             prefer10BitHdr = hdr10BitEnabled,
             hdrColorMode = hdrColorMode,
             supportsEncoderHdr10 = capabilities?.supportsEncoderHdr10 == true,
-            supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true
+            supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true,
+            filterType = selectedFilter.shaderId,
+            filterIntensity = filterIntensity
         )
     }
 }
@@ -254,6 +268,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setHdrColorMode(mode: HdrColorMode) {
         _uiState.update { it.copy(hdrColorMode = mode) }
+    }
+
+    fun setSelectedFilter(filter: CineFilter) {
+        _uiState.update { it.copy(selectedFilter = filter) }
+    }
+
+    fun setFilterIntensity(intensity: Float) {
+        _uiState.update { it.copy(filterIntensity = intensity.coerceIn(0f, 1f)) }
+    }
+
+    fun toggleFilterBar() {
+        _uiState.update { it.copy(showFilterBar = !it.showFilterBar) }
     }
 
     fun setZoomRatio(zoom: Float) {

@@ -182,6 +182,10 @@ class Camera2Controller(
         updateRepeatingRequest(isVideo)
     }
 
+    fun updateFilter(filterType: Int, intensity: Float) {
+        hdrRecorder?.updateFilter(filterType, intensity)
+    }
+
     private fun applyControlsToBuilder(builder: CaptureRequest.Builder, isVideo: Boolean) {
         val lens = activeLens ?: return
         val controls = activeControls
