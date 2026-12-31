@@ -272,9 +272,18 @@ fun CameraScreen(
                 },
                 onHdrClick = {
                     soundPlayer.playUiClick(view)
-                    val supportsHdr = (state.activeLens?.supportsHlg10 == true) ||
+                    val supportsEncoder10Bit = state.capabilities?.supportsEncoderHdr10 == true ||
+                        state.capabilities?.supportsEncoderMain10 == true
+                    val supportsCamera2Hdr = (state.activeLens?.supportsHlg10 == true) ||
                         (state.activeLens?.supportsHdr10 == true)
-                    if (!supportsHdr) {
+                    if (supportsEncoder10Bit || supportsCamera2Hdr) {
+                        val next = !state.hdr10BitEnabled
+                        viewModel.setHdr10BitEnabled(next)
+                        viewModel.setStatusMessage(
+                            if (next) "10-bit HDR10 (HEVC Encoder) enabled"
+                            else "Standard 8-bit SDR enabled"
+                        )
+                    } else {
                         viewModel.setStatusMessage("10-bit HDR restricted by device Camera2 firmware")
                     }
                 },
@@ -426,7 +435,8 @@ fun CameraScreen(
             onAudioEnabledChange = { viewModel.setAudioEnabled(it) },
             onSelectAudioBitrate = { viewModel.setAudioBitrate(it) },
             onStabilizationChange = { viewModel.setStabilizationEnabled(it) },
-            onGridChange = { viewModel.setGridEnabled(it) }
+            onGridChange = { viewModel.setGridEnabled(it) },
+            onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) }
         )
     }
 }

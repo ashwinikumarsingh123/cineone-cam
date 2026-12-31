@@ -55,7 +55,10 @@ data class DeviceCapabilities(
     val rearLenses: List<LensInfo>,
     val frontLenses: List<LensInfo>,
     val availableCodecs: List<VideoCodecType>,
-    val allCameraIds: List<String>
+    val allCameraIds: List<String>,
+    val hevc10BitProfiles: List<String> = emptyList(),
+    val supportsEncoderMain10: Boolean = false,
+    val supportsEncoderHdr10: Boolean = false
 )
 
 object CameraCapabilities {
@@ -116,12 +119,16 @@ object CameraCapabilities {
         rearLenses.sortBy { it.zoomEquivalent }
 
         val availableCodecs = detectVideoCodecs()
+        val (hevc10BitProfiles, supportsMain10, supportsHdr10) = detectHevc10BitProfiles()
 
         return DeviceCapabilities(
             rearLenses = rearLenses,
             frontLenses = frontLenses,
             availableCodecs = availableCodecs,
-            allCameraIds = cameraIds
+            allCameraIds = cameraIds,
+            hevc10BitProfiles = hevc10BitProfiles,
+            supportsEncoderMain10 = supportsMain10,
+            supportsEncoderHdr10 = supportsHdr10
         )
     }
 
@@ -282,5 +289,44 @@ object CameraCapabilities {
                 !info.name.startsWith("OMX.google.", ignoreCase = true)
             }
         }
+    }
+
+    private fun detectHevc10BitProfiles(): Triple<List<String>, Boolean, Boolean> {
+        val found = linkedSetOf<String>()
+        var hasMain10 = false
+        var hasHdr10 = false
+        try {
+            val codecList = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val hevcEncoders = codecList.codecInfos.filter { info ->
+                info.isEncoder && info.supportedTypes.any {
+                    it.equals(VideoCodecType.HEVC.mimeType, ignoreCase = true)
+                }
+            }
+            for (info in hevcEncoders) {
+                val caps = try {
+                    info.getCapabilitiesForType(VideoCodecType.HEVC.mimeType)
+                } catch (_: Exception) {
+                    continue
+                }
+                for (pl in caps.profileLevels) {
+                    when (pl.profile) {
+                        MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 -> {
+                            found.add("Main10")
+                            hasMain10 = true
+                        }
+                        MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 -> {
+                            found.add("HDR10")
+                            hasHdr10 = true
+                        }
+                        MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus -> {
+                            found.add("HDR10+")
+                            hasHdr10 = true
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return Triple(found.toList(), hasMain10, hasHdr10)
     }
 }

@@ -1,6 +1,7 @@
 package com.cineone.camera.camera
 
 import android.content.Context
+import android.media.MediaCodecInfo
 import android.media.MediaRecorder
 import android.os.Build
 import java.io.FileDescriptor
@@ -30,7 +31,10 @@ data class VideoRecordingParams(
     val bitratePreset: VideoBitratePreset,
     val audioEnabled: Boolean,
     val audioBitratePreset: AudioBitratePreset,
-    val orientationHint: Int
+    val orientationHint: Int,
+    val prefer10BitHdr: Boolean = false,
+    val supportsEncoderHdr10: Boolean = false,
+    val supportsEncoderMain10: Boolean = false
 )
 
 object VideoEncoderConfig {
@@ -40,6 +44,40 @@ object VideoEncoderConfig {
         outputFd: FileDescriptor,
         params: VideoRecordingParams
     ): MediaRecorder {
+        if (params.prefer10BitHdr && params.codec == VideoCodecType.HEVC) {
+            val targetProfile = when {
+                params.supportsEncoderHdr10 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                params.supportsEncoderMain10 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                else -> null
+            }
+            if (targetProfile != null) {
+                try {
+                    return createAndPrepare(
+                        context = context,
+                        outputFd = outputFd,
+                        params = params,
+                        hevcProfile = targetProfile
+                    )
+                } catch (_: Exception) {
+                    // Gracefully fall back to standard 8-bit HEVC
+                }
+            }
+        }
+
+        return createAndPrepare(
+            context = context,
+            outputFd = outputFd,
+            params = params,
+            hevcProfile = null
+        )
+    }
+
+    private fun createAndPrepare(
+        context: Context,
+        outputFd: FileDescriptor,
+        params: VideoRecordingParams,
+        hevcProfile: Int?
+    ): MediaRecorder {
         val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(context)
         } else {
@@ -47,36 +85,51 @@ object VideoEncoderConfig {
             MediaRecorder()
         }
 
-        recorder.apply {
-            if (params.audioEnabled) {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+        return try {
+            recorder.apply {
+                if (params.audioEnabled) {
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                }
+                setVideoSource(MediaRecorder.VideoSource.SURFACE)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setOutputFile(outputFd)
+
+                val resolvedBitrate = if (params.bitratePreset == VideoBitratePreset.AUTO) {
+                    defaultBitrateFor(params.width, params.height, params.fps)
+                } else {
+                    params.bitratePreset.bps
+                }
+
+                setVideoEncodingBitRate(resolvedBitrate)
+                setVideoFrameRate(params.fps)
+                setVideoSize(params.width, params.height)
+                setVideoEncoder(mapVideoEncoder(params.codec))
+
+                if (hevcProfile != null && params.codec == VideoCodecType.HEVC) {
+                    setVideoEncodingProfileLevel(
+                        hevcProfile,
+                        MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel51
+                    )
+                }
+
+                if (params.audioEnabled) {
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioSamplingRate(48_000)
+                    setAudioEncodingBitRate(params.audioBitratePreset.bps)
+                }
+
+                setOrientationHint(params.orientationHint)
+                prepare()
             }
-            setVideoSource(MediaRecorder.VideoSource.SURFACE)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setOutputFile(outputFd)
-
-            val resolvedBitrate = if (params.bitratePreset == VideoBitratePreset.AUTO) {
-                defaultBitrateFor(params.width, params.height, params.fps)
-            } else {
-                params.bitratePreset.bps
+            recorder
+        } catch (e: Exception) {
+            try {
+                recorder.reset()
+                recorder.release()
+            } catch (_: Exception) {
             }
-
-            setVideoEncodingBitRate(resolvedBitrate)
-            setVideoFrameRate(params.fps)
-            setVideoSize(params.width, params.height)
-            setVideoEncoder(mapVideoEncoder(params.codec))
-
-            if (params.audioEnabled) {
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(48_000)
-                setAudioEncodingBitRate(params.audioBitratePreset.bps)
-            }
-
-            setOrientationHint(params.orientationHint)
-            prepare()
+            throw e
         }
-
-        return recorder
     }
 
     private fun mapVideoEncoder(codec: VideoCodecType): Int {

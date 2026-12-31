@@ -50,7 +50,8 @@ fun SettingsBottomSheet(
     onAudioEnabledChange: (Boolean) -> Unit,
     onSelectAudioBitrate: (AudioBitratePreset) -> Unit,
     onStabilizationChange: (Boolean) -> Unit,
-    onGridChange: (Boolean) -> Unit
+    onGridChange: (Boolean) -> Unit,
+    onHdr10BitChange: (Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lens = state.activeLens
@@ -141,6 +142,13 @@ fun SettingsBottomSheet(
                 checked = state.gridEnabled,
                 onCheckedChange = onGridChange
             )
+            if (caps?.supportsEncoderHdr10 == true || caps?.supportsEncoderMain10 == true) {
+                ToggleRow(
+                    title = "10-bit HDR10 Recording (HEVC Encoder)",
+                    checked = state.hdr10BitEnabled,
+                    onCheckedChange = onHdr10BitChange
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(color = CineSurfaceElevated)
@@ -168,6 +176,10 @@ fun SettingsBottomSheet(
                     if (lens?.supportsHdr10 == true) add("HDR10")
                 }.ifEmpty { listOf("None") }.joinToString(", ")
                 DiagnosticRow("10-bit HDR Profiles", hdrProfiles)
+                DiagnosticRow(
+                    "HEVC 10-bit Encoder",
+                    caps?.hevc10BitProfiles?.ifEmpty { listOf("None") }?.joinToString(", ") ?: "None"
+                )
                 DiagnosticRow("Manual Sensor", if (lens?.supportsManualSensor == true) "Supported" else "Locked")
                 DiagnosticRow("Manual Focus", if (lens?.supportsManualFocus == true) "Supported" else "Locked")
                 DiagnosticRow("RAW Capture", if (lens?.supportsRaw == true) "Supported" else "Unsupported")

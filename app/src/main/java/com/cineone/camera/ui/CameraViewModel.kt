@@ -53,6 +53,7 @@ data class CameraUiState(
     val audioBitrate: AudioBitratePreset = AudioBitratePreset.KBPS_256,
     val stabilizationEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
+    val hdr10BitEnabled: Boolean = false,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -87,7 +88,10 @@ data class CameraUiState(
             bitratePreset = videoBitrate,
             audioEnabled = audioEnabled,
             audioBitratePreset = audioBitrate,
-            orientationHint = orientationHint
+            orientationHint = orientationHint,
+            prefer10BitHdr = hdr10BitEnabled,
+            supportsEncoderHdr10 = capabilities?.supportsEncoderHdr10 == true,
+            supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true
         )
     }
 }
@@ -233,6 +237,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setGridEnabled(enabled: Boolean) {
         _uiState.update { it.copy(gridEnabled = enabled) }
+    }
+
+    fun setHdr10BitEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(hdr10BitEnabled = enabled) }
     }
 
     fun setZoomRatio(zoom: Float) {
