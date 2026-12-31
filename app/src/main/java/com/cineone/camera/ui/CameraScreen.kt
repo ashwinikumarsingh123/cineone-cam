@@ -1,6 +1,7 @@
 package com.cineone.camera.ui
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
@@ -124,10 +125,25 @@ fun CameraScreen(
     }
 
     // Re-open camera whenever active lens or preview surface changes
-    LaunchedEffect(state.activeLens?.cameraId, previewSurface) {
+    LaunchedEffect(state.activeLens?.cameraId, previewSurface, state.mode) {
         val lens = state.activeLens
         val surface = previewSurface
+        val tv = previewTextureView
         if (lens != null && surface != null && surface.isValid) {
+            val previewSize = controller.chooseOptimalPreviewSize(
+                lens = lens,
+                isPhotoMode = state.mode == CameraMode.PHOTO
+            )
+            tv?.surfaceTexture?.setDefaultBufferSize(previewSize.width, previewSize.height)
+            if (tv != null && tv.width > 0 && tv.height > 0) {
+                applyCenterCropTransform(
+                    textureView = tv,
+                    viewWidth = tv.width,
+                    viewHeight = tv.height,
+                    bufferWidth = previewSize.width,
+                    bufferHeight = previewSize.height
+                )
+            }
             controller.openCamera(lens, surface, state.activeControls)
         }
     }
@@ -244,6 +260,15 @@ fun CameraScreen(
                                 width: Int,
                                 height: Int
                             ) {
+                                val lens = state.activeLens
+                                if (lens != null) {
+                                    val previewSize = controller.chooseOptimalPreviewSize(
+                                        lens = lens,
+                                        isPhotoMode = state.mode == CameraMode.PHOTO
+                                    )
+                                    surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
+                                    applyCenterCropTransform(this@apply, width, height, previewSize.width, previewSize.height)
+                                }
                                 previewSurface = android.view.Surface(surfaceTexture)
                             }
 
@@ -251,7 +276,16 @@ fun CameraScreen(
                                 surfaceTexture: SurfaceTexture,
                                 width: Int,
                                 height: Int
-                            ) = Unit
+                            ) {
+                                val lens = state.activeLens
+                                if (lens != null) {
+                                    val previewSize = controller.chooseOptimalPreviewSize(
+                                        lens = lens,
+                                        isPhotoMode = state.mode == CameraMode.PHOTO
+                                    )
+                                    applyCenterCropTransform(this@apply, width, height, previewSize.width, previewSize.height)
+                                }
+                            }
 
                             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
                                 controller.closeCamera()
@@ -730,4 +764,35 @@ private fun computeSobelPeakingBitmap(src: Bitmap): Bitmap {
     }
 
     return Bitmap.createBitmap(outPixels, w, h, Bitmap.Config.ARGB_8888)
+}
+
+private fun applyCenterCropTransform(
+    textureView: TextureView,
+    viewWidth: Int,
+    viewHeight: Int,
+    bufferWidth: Int,
+    bufferHeight: Int
+) {
+    if (viewWidth <= 0 || viewHeight <= 0 || bufferWidth <= 0 || bufferHeight <= 0) return
+
+    // In portrait UI, swap landscape Camera2 buffer dimensions to match portrait orientation
+    val rotatedBufW = minOf(bufferWidth, bufferHeight).toFloat()
+    val rotatedBufH = maxOf(bufferWidth, bufferHeight).toFloat()
+
+    val viewAspect = viewWidth.toFloat() / viewHeight.toFloat()
+    val bufAspect = rotatedBufW / rotatedBufH
+
+    val scaleX: Float
+    val scaleY: Float
+    if (viewAspect > bufAspect) {
+        scaleX = 1f
+        scaleY = viewAspect / bufAspect
+    } else {
+        scaleX = bufAspect / viewAspect
+        scaleY = 1f
+    }
+
+    val matrix = Matrix()
+    matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+    textureView.setTransform(matrix)
 }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -79,6 +80,28 @@ class Camera2Controller(
         }
         backgroundThread = null
         backgroundHandler = null
+    }
+
+    fun chooseOptimalPreviewSize(lens: LensInfo, isPhotoMode: Boolean): android.util.Size {
+        return try {
+            val chars = cameraManager.getCameraCharacteristics(lens.cameraId)
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val sizes = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
+            val targetRatio = if (isPhotoMode) 4.0 / 3.0 else 16.0 / 9.0
+            val candidates = sizes
+                .filter { it.width <= 1920 && it.height <= 1080 }
+                .filter {
+                    val r = it.width.toDouble() / it.height.coerceAtLeast(1)
+                    kotlin.math.abs(r - targetRatio) < 0.05
+                }
+                .sortedByDescending { it.width * it.height }
+            candidates.firstOrNull()
+                ?: sizes.firstOrNull { it.width == 1920 && it.height == 1080 }
+                ?: sizes.firstOrNull { it.width == 1280 && it.height == 720 }
+                ?: android.util.Size(1920, 1080)
+        } catch (_: Exception) {
+            android.util.Size(1920, 1080)
+        }
     }
 
     @SuppressLint("MissingPermission")
