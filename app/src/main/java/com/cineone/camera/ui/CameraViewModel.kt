@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 
 enum class CameraMode(val label: String) {
     PHOTO("PHOTO"),
+    PORTRAIT("PORTRAIT"),
+    NIGHT("NIGHT"),
+    MACRO("MACRO"),
     VIDEO("VIDEO"),
     PRO_VIDEO("PRO VIDEO"),
     HYPERLAPSE("HYPERLAPSE"),
@@ -94,6 +97,8 @@ data class CameraUiState(
     val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_9_16,
     val selectedHyperlapseSpeed: HyperlapseSpeed = HyperlapseSpeed.X8,
     val selectedSlowMoProfile: SlowMoProfile? = null,
+    val portraitBlurLevel: Float = 0.65f,
+    val motionPhotoEnabled: Boolean = false,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -405,6 +410,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setSlowMoProfile(profile: SlowMoProfile) {
         _uiState.update { it.copy(selectedSlowMoProfile = profile) }
+    }
+
+    fun setPortraitBlurLevel(level: Float) {
+        _uiState.update { it.copy(portraitBlurLevel = level.coerceIn(0f, 1f)) }
+    }
+
+    fun setMotionPhotoEnabled(enabled: Boolean) {
+        prefs.savedMotionPhoto = enabled
+        _uiState.update { it.copy(motionPhotoEnabled = enabled) }
     }
 
     fun setKeepMode(keep: Boolean) {

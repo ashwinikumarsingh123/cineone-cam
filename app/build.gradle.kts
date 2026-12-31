@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     debugImplementation(libs.androidx.ui.tooling)
 }

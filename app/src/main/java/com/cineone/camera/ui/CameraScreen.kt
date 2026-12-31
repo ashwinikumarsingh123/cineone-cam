@@ -856,6 +856,18 @@ fun CameraScreen(
                                         }
                                     )
                                 }
+                                if (state.mode == CameraMode.PHOTO) {
+                                    item {
+                                        QuickMenuChip(
+                                            label = "Motion",
+                                            active = state.motionPhotoEnabled,
+                                            onClick = {
+                                                soundPlayer.playUiClick(view)
+                                                viewModel.setMotionPhotoEnabled(!state.motionPhotoEnabled)
+                                            }
+                                        )
+                                    }
+                                }
                                 item {
                                     QuickMenuChip(
                                         label = "Filters",
@@ -979,6 +991,70 @@ fun CameraScreen(
                                 )
                             }
                         }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                if (state.mode == CameraMode.MACRO) {
+                    Text(
+                        text = "Macro • Move close",
+                        color = CineBlack,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CineYellow)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                if (state.mode == CameraMode.NIGHT) {
+                    Text(
+                        text = "Night • Hold steady",
+                        color = CineWhite,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                if (state.mode == CameraMode.PORTRAIT) {
+                    val fStop = 8.0f - (state.portraitBlurLevel * 6.6f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "f/%.1f", fStop),
+                            color = CineYellow,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(42.dp)
+                        )
+                        Slider(
+                            value = state.portraitBlurLevel,
+                            onValueChange = { viewModel.setPortraitBlurLevel(it) },
+                            valueRange = 0f..1f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = CineYellow,
+                                activeTrackColor = CineYellow,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(24.dp)
+                        )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                 }

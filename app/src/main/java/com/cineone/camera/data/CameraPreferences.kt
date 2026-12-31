@@ -84,4 +84,8 @@ class CameraPreferences(context: Context) {
     var savedHyperlapseSpeed: String?
         get() = prefs.getString("saved_hyperlapse_speed", null)
         set(value) = prefs.edit().putString("saved_hyperlapse_speed", value).apply()
+
+    var savedMotionPhoto: Boolean
+        get() = prefs.getBoolean("saved_motion_photo", false)
+        set(value) = prefs.edit().putBoolean("saved_motion_photo", value).apply()
 }
