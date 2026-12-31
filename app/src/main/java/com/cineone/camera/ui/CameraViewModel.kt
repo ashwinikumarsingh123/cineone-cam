@@ -29,7 +29,15 @@ import kotlinx.coroutines.launch
 enum class CameraMode(val label: String) {
     PHOTO("PHOTO"),
     VIDEO("VIDEO"),
-    PRO_VIDEO("PRO VIDEO")
+    PRO_VIDEO("PRO VIDEO"),
+    HYPERLAPSE("HYPERLAPSE")
+}
+
+enum class HyperlapseSpeed(val label: String, val factor: Int) {
+    X4("4x", 4),
+    X8("8x", 8),
+    X16("16x", 16),
+    X32("32x", 32)
 }
 
 enum class ProTab(val label: String) {
@@ -82,6 +90,7 @@ data class CameraUiState(
     val filterIntensity: Float = 0.8f,
     val showFilterBar: Boolean = false,
     val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_9_16,
+    val selectedHyperlapseSpeed: HyperlapseSpeed = HyperlapseSpeed.X8,
     val zoomRatio: Float = 1f,
     val manualIso: Int? = null,
     val manualShutterNs: Long? = null,
@@ -119,7 +128,7 @@ data class CameraUiState(
             fps = selectedFps,
             codec = selectedCodec,
             bitratePreset = videoBitrate,
-            audioEnabled = audioEnabled,
+            audioEnabled = if (mode == CameraMode.HYPERLAPSE) false else audioEnabled,
             audioBitratePreset = audioBitrate,
             orientationHint = orientationHint,
             prefer10BitHdr = hdr10BitEnabled,
@@ -128,7 +137,8 @@ data class CameraUiState(
             supportsEncoderMain10 = capabilities?.supportsEncoderMain10 == true,
             filterType = selectedFilter.shaderId,
             filterIntensity = filterIntensity,
-            aspectRatioLabel = aspectRatio.label
+            aspectRatioLabel = aspectRatio.label,
+            hyperlapseFactor = if (mode == CameraMode.HYPERLAPSE) selectedHyperlapseSpeed.factor else 1
         )
     }
 }
@@ -383,6 +393,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             prefs.savedAspectRatio = next.name
             state.copy(aspectRatio = next)
         }
+    }
+
+    fun setHyperlapseSpeed(speed: HyperlapseSpeed) {
+        prefs.savedHyperlapseSpeed = speed.name
+        _uiState.update { it.copy(selectedHyperlapseSpeed = speed) }
     }
 
     fun setKeepMode(keep: Boolean) {

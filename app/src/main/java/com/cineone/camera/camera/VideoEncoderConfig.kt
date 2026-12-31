@@ -44,7 +44,8 @@ data class VideoRecordingParams(
     val supportsEncoderMain10: Boolean = false,
     val filterType: Int = 0,
     val filterIntensity: Float = 0.8f,
-    val aspectRatioLabel: String = "9:16"
+    val aspectRatioLabel: String = "9:16",
+    val hyperlapseFactor: Int = 1
 )
 
 object VideoEncoderConfig {

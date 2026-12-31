@@ -80,4 +80,8 @@ class CameraPreferences(context: Context) {
     var savedScanQr: Boolean
         get() = prefs.getBoolean("saved_scan_qr", true)
         set(value) = prefs.edit().putBoolean("saved_scan_qr", value).apply()
+
+    var savedHyperlapseSpeed: String?
+        get() = prefs.getString("saved_hyperlapse_speed", null)
+        set(value) = prefs.edit().putString("saved_hyperlapse_speed", value).apply()
 }

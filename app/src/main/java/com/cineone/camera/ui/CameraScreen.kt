@@ -526,7 +526,14 @@ fun CameraScreen(
             ) {
                 val mins = state.recordingSeconds / 60
                 val secs = state.recordingSeconds % 60
-                val timerText = String.format(Locale.US, "%02d:%02d", mins, secs)
+                val timerText = if (state.mode == CameraMode.HYPERLAPSE) {
+                    val outTotal = state.recordingSeconds / state.selectedHyperlapseSpeed.factor
+                    val outMins = outTotal / 60
+                    val outSecs = outTotal % 60
+                    String.format(Locale.US, "%02d:%02d → %02d:%02d", mins, secs, outMins, outSecs)
+                } else {
+                    String.format(Locale.US, "%02d:%02d", mins, secs)
+                }
                 val bitrateText = VideoEncoderConfig.formatBitrateLabel(state.toVideoRecordingParams())
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -903,6 +910,35 @@ fun CameraScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+
+                if (state.mode == CameraMode.HYPERLAPSE) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        HyperlapseSpeed.entries.forEach { speed ->
+                            val selected = speed == state.selectedHyperlapseSpeed
+                            Text(
+                                text = speed.label,
+                                color = if (selected) CineBlack else CineWhite,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) CineYellow else Color.Transparent)
+                                    .clickable(enabled = !state.isRecording) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.setHyperlapseSpeed(speed)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
 
                 if (state.mode == CameraMode.PRO_VIDEO) {
                     ProControlStrip(

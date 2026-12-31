@@ -30,7 +30,9 @@ class GlHdrPipeline(
     private val colorMode: Int,
     private val rotationDegrees: Float = 0f,
     @Volatile var filterType: Int = 0,
-    @Volatile var filterIntensity: Float = 0.8f
+    @Volatile var filterIntensity: Float = 0.8f,
+    private val hyperlapseFactor: Int = 1,
+    private val targetFps: Int = 30
 ) {
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
@@ -60,6 +62,8 @@ class GlHdrPipeline(
     private var loggedFirstFrame = false
     private val released = AtomicBoolean(false)
     private var startTimestampNs: Long = -1L
+    private var incomingFrameCount: Long = 0L
+    private var encodedFrameCount: Long = 0L
 
     private val vertexCoords: FloatBuffer = floatArrayOf(
         -1f, -1f,
@@ -77,6 +81,8 @@ class GlHdrPipeline(
 
     fun start(): Surface {
         startTimestampNs = -1L
+        incomingFrameCount = 0L
+        encodedFrameCount = 0L
         val thread = HandlerThread("GLHdrThread").also { it.start() }
         glThread = thread
         val handler = Handler(thread.looper)
@@ -233,11 +239,22 @@ class GlHdrPipeline(
                 Log.d("GlHdrPipeline", "First frame stMatrix=${texMatrix.joinToString(", ") { "%.3f".format(it) }}")
             }
 
-            val rawTs = st.timestamp
-            if (startTimestampNs < 0L) {
-                startTimestampNs = rawTs
+            val presentationTimeNs = if (hyperlapseFactor > 1) {
+                incomingFrameCount++
+                if ((incomingFrameCount - 1L) % hyperlapseFactor != 0L) {
+                    return
+                }
+                val frameDurationNs = 1_000_000_000L / targetFps.coerceAtLeast(1)
+                val pts = encodedFrameCount * frameDurationNs
+                encodedFrameCount++
+                pts
+            } else {
+                val rawTs = st.timestamp
+                if (startTimestampNs < 0L) {
+                    startTimestampNs = rawTs
+                }
+                (rawTs - startTimestampNs).coerceAtLeast(0L)
             }
-            val presentationTimeNs = (rawTs - startTimestampNs).coerceAtLeast(0L)
             EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationTimeNs)
 
             GLES20.glViewport(0, 0, encoderWidth, encoderHeight)

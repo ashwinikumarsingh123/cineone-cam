@@ -174,7 +174,7 @@ class HdrVideoRecorder(
             setOrientationHint(0)
         }
 
-        if (params.audioEnabled) {
+        if (params.audioEnabled && params.hyperlapseFactor <= 1) {
             prepareAudio()
         }
 
@@ -187,7 +187,9 @@ class HdrVideoRecorder(
             colorMode = params.hdrColorMode.shaderMode,
             rotationDegrees = videoOrientationDegrees.toFloat(),
             filterType = params.filterType,
-            filterIntensity = params.filterIntensity
+            filterIntensity = params.filterIntensity,
+            hyperlapseFactor = params.hyperlapseFactor,
+            targetFps = params.fps
         )
         glPipeline = pipeline
         val camSurface = pipeline.start()
@@ -443,7 +445,8 @@ class HdrVideoRecorder(
 
     private fun maybeStartMuxerLocked(m: MediaMuxer) {
         if (muxerStarted) return
-        val audioReady = !params.audioEnabled || audioEncoder == null || audioTrackIndex >= 0
+        val audioActive = params.audioEnabled && params.hyperlapseFactor <= 1 && audioEncoder != null
+        val audioReady = !audioActive || audioTrackIndex >= 0
         if (videoTrackIndex >= 0 && audioReady) {
             m.start()
             muxerStarted = true
