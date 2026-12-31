@@ -161,7 +161,7 @@ fun BottomCameraDeck(
 
             // Shutter / Record morph button
             val innerSize by animateDpAsState(
-                targetValue = if (isRecording) 28.dp else if (mode == CameraMode.PHOTO) 58.dp else 54.dp,
+                targetValue = if (isRecording) 28.dp else if (mode.isPhotoMode) 58.dp else 54.dp,
                 label = "shutterSize"
             )
             val innerCorner by animateDpAsState(
@@ -184,7 +184,7 @@ fun BottomCameraDeck(
                         .background(
                             when {
                                 isRecording -> CineRed
-                                mode == CameraMode.PHOTO -> CineWhite
+                                mode.isPhotoMode -> CineWhite
                                 else -> CineRed
                             }
                         )

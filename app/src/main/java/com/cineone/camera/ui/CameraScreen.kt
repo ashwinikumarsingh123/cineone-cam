@@ -161,7 +161,7 @@ fun CameraScreen(
         if (lens != null && surface != null && surface.isValid) {
             val previewSize = controller.chooseOptimalPreviewSize(
                 lens = lens,
-                isPhotoMode = state.mode == CameraMode.PHOTO
+                isPhotoMode = state.mode.isPhotoMode
             )
             tv?.surfaceTexture?.setDefaultBufferSize(previewSize.width, previewSize.height)
             if (tv != null && tv.width > 0 && tv.height > 0) {
@@ -191,7 +191,7 @@ fun CameraScreen(
     ) {
         controller.updateControls(
             state.activeControls,
-            isVideo = state.mode != CameraMode.PHOTO
+            isVideo = state.mode.isVideoMode
         )
     }
 
@@ -293,7 +293,7 @@ fun CameraScreen(
                                 if (lens != null) {
                                     val previewSize = controller.chooseOptimalPreviewSize(
                                         lens = lens,
-                                        isPhotoMode = state.mode == CameraMode.PHOTO
+                                        isPhotoMode = state.mode.isPhotoMode
                                     )
                                     surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
                                     applyCenterCropTransform(this@apply, width, height, previewSize.width, previewSize.height)
@@ -310,7 +310,7 @@ fun CameraScreen(
                                 if (lens != null) {
                                     val previewSize = controller.chooseOptimalPreviewSize(
                                         lens = lens,
-                                        isPhotoMode = state.mode == CameraMode.PHOTO
+                                        isPhotoMode = state.mode.isPhotoMode
                                     )
                                     applyCenterCropTransform(this@apply, width, height, previewSize.width, previewSize.height)
                                 }
@@ -485,29 +485,31 @@ fun CameraScreen(
                     .statusBarsPadding()
                     .padding(top = 12.dp)
             ) {
-                val resText = "${state.selectedResolution?.shortLabel ?: "FHD"} • ${state.selectedFps}"
-                Text(
-                    text = resText,
-                    color = CineWhite,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CineTranslucentPill)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-                Text(
-                    text = if (state.hdr10BitEnabled) "${state.selectedCodec.label} 10-bit" else state.selectedCodec.label,
-                    color = if (state.hdr10BitEnabled) CineYellow else CineWhite,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CineTranslucentPill)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
+                if (state.mode.isVideoMode) {
+                    val resText = "${state.selectedResolution?.shortLabel ?: "FHD"} • ${state.selectedFps}"
+                    Text(
+                        text = resText,
+                        color = CineWhite,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = if (state.hdr10BitEnabled) "${state.selectedCodec.label} 10-bit" else state.selectedCodec.label,
+                        color = if (state.hdr10BitEnabled) CineYellow else CineWhite,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CineTranslucentPill)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
                 if (state.flashMode != FlashMode.OFF) {
                     Icon(
                         imageVector = Icons.Rounded.FlashOn,
@@ -1163,7 +1165,7 @@ fun CameraScreen(
             },
             onShutterClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (state.mode == CameraMode.PHOTO) {
+                if (state.mode.isPhotoMode) {
                     soundPlayer.playShutterClick()
                     controller.takePhoto()
                 } else {

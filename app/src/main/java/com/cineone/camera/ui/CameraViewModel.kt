@@ -35,7 +35,15 @@ enum class CameraMode(val label: String) {
     VIDEO("VIDEO"),
     PRO_VIDEO("PRO VIDEO"),
     HYPERLAPSE("HYPERLAPSE"),
-    SLOW_MOTION("SLOW-MO")
+    SLOW_MOTION("SLOW-MO");
+
+    val isPhotoMode: Boolean
+        get() = when (this) {
+            PHOTO, PORTRAIT, MACRO, NIGHT -> true
+            VIDEO, PRO_VIDEO, SLOW_MOTION, HYPERLAPSE -> false
+        }
+
+    val isVideoMode: Boolean get() = !isPhotoMode
 }
 
 enum class HyperlapseSpeed(val label: String, val factor: Int) {
@@ -286,7 +294,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cycleFlash() {
         _uiState.update { state ->
-            val next = if (state.mode == CameraMode.PHOTO) {
+            val next = if (state.mode.isPhotoMode) {
                 when (state.flashMode) {
                     FlashMode.OFF -> FlashMode.ON
                     FlashMode.ON -> FlashMode.AUTO
