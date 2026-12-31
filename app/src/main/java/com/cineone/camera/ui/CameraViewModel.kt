@@ -44,6 +44,7 @@ data class CameraUiState(
     val mode: CameraMode = CameraMode.VIDEO,
     val isRecording: Boolean = false,
     val recordingSeconds: Int = 0,
+    val activeRecordingLabel: String? = null,
     val flashMode: FlashMode = FlashMode.OFF,
     val selectedResolution: VideoResolution? = null,
     val selectedFps: Int = 30,
@@ -295,8 +296,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun startRecordingState() {
-        _uiState.update { it.copy(isRecording = true, recordingSeconds = 0) }
+    fun startRecordingState(label: String? = null) {
+        _uiState.update {
+            it.copy(
+                isRecording = true,
+                recordingSeconds = 0,
+                activeRecordingLabel = label
+            )
+        }
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
             while (true) {
@@ -306,10 +313,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setActiveRecordingLabel(label: String) {
+        _uiState.update { it.copy(activeRecordingLabel = label) }
+    }
+
     fun stopRecordingState() {
         timerJob?.cancel()
         timerJob = null
-        _uiState.update { it.copy(isRecording = false, recordingSeconds = 0) }
+        _uiState.update {
+            it.copy(
+                isRecording = false,
+                recordingSeconds = 0,
+                activeRecordingLabel = null
+            )
+        }
     }
 
     override fun onCleared() {

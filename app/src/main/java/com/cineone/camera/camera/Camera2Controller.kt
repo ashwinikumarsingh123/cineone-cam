@@ -53,6 +53,7 @@ class Camera2Controller(
     private var imageReader: ImageReader? = null
 
     private var mediaRecorder: MediaRecorder? = null
+    private var hdrRecorder: HdrVideoRecorder? = null
     private var recordingPfd: ParcelFileDescriptor? = null
     private var recordingUri: Uri? = null
     private var isRecording = false
@@ -346,7 +347,10 @@ class Camera2Controller(
         }
     }
 
-    fun startRecording(params: VideoRecordingParams): Boolean {
+    fun startRecording(
+        params: VideoRecordingParams,
+        onRecordingStarted: (String) -> Unit = {}
+    ): Boolean {
         val device = cameraDevice ?: return false
         val preview = previewSurface ?: return false
         if (isRecording) return false
@@ -364,10 +368,48 @@ class Camera2Controller(
 
             recordingUri = uri
             recordingPfd = pfd
-            val recorder = VideoEncoderConfig.buildMediaRecorder(context, pfd.fileDescriptor, params)
-            mediaRecorder = recorder
 
-            val recordSurface = recorder.surface
+            val wantsHdr = params.prefer10BitHdr &&
+                params.codec == VideoCodecType.HEVC &&
+                (params.supportsEncoderHdr10 || params.supportsEncoderMain10)
+
+            var activeLabel = "${params.codec.label} 8-bit"
+            val recordSurface: Surface
+
+            if (wantsHdr) {
+                var preparedHdr: HdrVideoRecorder? = null
+                var hdrFailureReason: String? = null
+                val hdrSurface = try {
+                    val hdr = HdrVideoRecorder(pfd.fileDescriptor, params)
+                    val s = hdr.prepare()
+                    preparedHdr = hdr
+                    s
+                } catch (e: Exception) {
+                    hdrFailureReason = e.message?.take(60) ?: "encoder init failed"
+                    null
+                }
+
+                if (hdrSurface != null && preparedHdr != null) {
+                    hdrRecorder = preparedHdr
+                    activeLabel = preparedHdr.activeProfileLabel
+                    recordSurface = hdrSurface
+                } else {
+                    val fallbackParams = params.copy(prefer10BitHdr = false)
+                    val recorder = VideoEncoderConfig.buildMediaRecorder(
+                        context,
+                        pfd.fileDescriptor,
+                        fallbackParams
+                    )
+                    mediaRecorder = recorder
+                    activeLabel = "HEVC 8-bit (fallback: $hdrFailureReason)"
+                    recordSurface = recorder.surface
+                }
+            } else {
+                val recorder = VideoEncoderConfig.buildMediaRecorder(context, pfd.fileDescriptor, params)
+                mediaRecorder = recorder
+                recordSurface = recorder.surface
+            }
+
             val targets = listOf(preview, recordSurface)
             previewRequestBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                 addTarget(preview)
@@ -387,8 +429,14 @@ class Camera2Controller(
                                 null,
                                 backgroundHandler
                             )
-                            recorder.start()
+                            val activeHdr = hdrRecorder
+                            if (activeHdr != null) {
+                                activeHdr.start()
+                            } else {
+                                mediaRecorder?.start()
+                            }
                             isRecording = true
+                            onRecordingStarted(activeLabel)
                         } catch (e: Exception) {
                             onError(e.message ?: "Failed to start recording")
                             cleanupRecorder(deleteFile = true)
@@ -418,7 +466,12 @@ class Camera2Controller(
         } catch (_: Exception) {
         }
         try {
-            mediaRecorder?.stop()
+            val activeHdr = hdrRecorder
+            if (activeHdr != null) {
+                activeHdr.stop()
+            } else {
+                mediaRecorder?.stop()
+            }
         } catch (_: Exception) {
             MediaStoreHelper.deleteUriQuietly(context, savedUri)
         } finally {
@@ -434,6 +487,11 @@ class Camera2Controller(
 
     private fun cleanupRecorder(deleteFile: Boolean) {
         isRecording = false
+        try {
+            hdrRecorder?.release()
+        } catch (_: Exception) {
+        }
+        hdrRecorder = null
         try {
             mediaRecorder?.reset()
             mediaRecorder?.release()

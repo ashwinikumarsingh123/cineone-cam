@@ -318,9 +318,9 @@ fun CameraScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "$timerText  ·  ${state.selectedCodec.label} · $bitrateText",
+                        text = "$timerText  ·  ${state.activeRecordingLabel ?: state.selectedCodec.label} · $bitrateText",
                         color = CineWhite,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
@@ -407,7 +407,12 @@ fun CameraScreen(
                         viewModel.stopRecordingState()
                     } else {
                         soundPlayer.playStartRecording()
-                        val started = controller.startRecording(state.toVideoRecordingParams())
+                        val started = controller.startRecording(
+                            params = state.toVideoRecordingParams(),
+                            onRecordingStarted = { label ->
+                                viewModel.setActiveRecordingLabel(label)
+                            }
+                        )
                         if (started) {
                             viewModel.startRecordingState()
                         }
