@@ -16,6 +16,7 @@ import com.cineone.camera.camera.VideoBitratePreset
 import com.cineone.camera.camera.VideoCodecType
 import com.cineone.camera.camera.VideoRecordingParams
 import com.cineone.camera.camera.VideoResolution
+import com.cineone.camera.data.CameraPreferences
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +79,12 @@ data class CameraUiState(
     val manualWbKelvin: Int? = null,
     val activeProTab: ProTab? = null,
     val showSettingsSheet: Boolean = false,
+    val showQuickMenu: Boolean = false,
     val showHdrTooltip: Boolean = false,
+    val keepMode: Boolean = true,
+    val keepFilters: Boolean = true,
+    val keepHdrCodec: Boolean = true,
+    val keepGridStab: Boolean = true,
     val latestMediaUri: Uri? = null,
     val statusMessage: String? = null
 ) {
@@ -116,6 +122,7 @@ data class CameraUiState(
 }
 
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = CameraPreferences(application)
     private val _uiState = MutableStateFlow(CameraUiState())
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
 
@@ -126,23 +133,67 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val defaultLens = caps.rearLenses.firstOrNull { it.displayLabel == "1x" }
             ?: caps.rearLenses.firstOrNull()
             ?: caps.frontLenses.firstOrNull()
+
+        val initialMode = if (prefs.keepMode) {
+            prefs.savedMode?.let { name -> CameraMode.entries.firstOrNull { it.name == name } } ?: CameraMode.VIDEO
+        } else CameraMode.VIDEO
+
+        val initialFilter = if (prefs.keepFilters) {
+            prefs.savedFilter?.let { name -> CineFilter.entries.firstOrNull { it.name == name } } ?: CineFilter.NONE
+        } else CineFilter.NONE
+        val initialIntensity = if (prefs.keepFilters) prefs.savedFilterIntensity else 0.8f
+
         val defaultCodec = if (caps.availableCodecs.contains(VideoCodecType.HEVC)) {
             VideoCodecType.HEVC
         } else {
             caps.availableCodecs.firstOrNull() ?: VideoCodecType.H264
         }
+        val initialCodec = if (prefs.keepHdrCodec) {
+            prefs.savedCodec?.let { name -> caps.availableCodecs.firstOrNull { it.name == name } } ?: defaultCodec
+        } else defaultCodec
+        val initialBitrate = if (prefs.keepHdrCodec) {
+            prefs.savedBitrate?.let { name -> VideoBitratePreset.entries.firstOrNull { it.name == name } } ?: VideoBitratePreset.MBPS_50
+        } else VideoBitratePreset.MBPS_50
+        val initialHdr10 = if (prefs.keepHdrCodec) prefs.savedHdr10Bit else false
+        val initialHdrMode = if (prefs.keepHdrCodec) {
+            prefs.savedHdrColorMode?.let { name -> HdrColorMode.entries.firstOrNull { it.name == name } } ?: HdrColorMode.HDR10_PQ
+        } else HdrColorMode.HDR10_PQ
+
         val defaultRes = defaultLens?.supportedVideoResolutions?.firstOrNull()
-        val defaultFps = defaultRes?.supportedFps?.firstOrNull { it == 30 }
-            ?: defaultRes?.supportedFps?.firstOrNull()
+        val initialRes = if (prefs.keepHdrCodec) {
+            prefs.savedResLabel?.let { lbl -> defaultLens?.supportedVideoResolutions?.firstOrNull { it.label == lbl } } ?: defaultRes
+        } else defaultRes
+        val defaultFps = initialRes?.supportedFps?.firstOrNull { it == 30 }
+            ?: initialRes?.supportedFps?.firstOrNull()
             ?: 30
+        val initialFps = if (prefs.keepHdrCodec) {
+            initialRes?.supportedFps?.firstOrNull { it == prefs.savedFps } ?: defaultFps
+        } else defaultFps
+
+        val initialGrid = if (prefs.keepGridStab) prefs.savedGrid else true
+        val initialStab = if (prefs.keepGridStab) prefs.savedStabilization else true
+        val initialPeaking = if (prefs.keepGridStab) prefs.savedFocusPeaking else false
 
         _uiState.update {
             it.copy(
                 capabilities = caps,
                 activeLens = defaultLens,
-                selectedCodec = defaultCodec,
-                selectedResolution = defaultRes,
-                selectedFps = defaultFps,
+                mode = initialMode,
+                selectedFilter = initialFilter,
+                filterIntensity = initialIntensity,
+                selectedCodec = initialCodec,
+                videoBitrate = initialBitrate,
+                hdr10BitEnabled = initialHdr10,
+                hdrColorMode = initialHdrMode,
+                selectedResolution = initialRes,
+                selectedFps = initialFps,
+                gridEnabled = initialGrid,
+                stabilizationEnabled = initialStab,
+                focusPeakingEnabled = initialPeaking,
+                keepMode = prefs.keepMode,
+                keepFilters = prefs.keepFilters,
+                keepHdrCodec = prefs.keepHdrCodec,
+                keepGridStab = prefs.keepGridStab,
                 latestMediaUri = MediaStoreHelper.getLatestMediaUri(application)
             )
         }
@@ -150,6 +201,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setMode(mode: CameraMode) {
         if (_uiState.value.isRecording) return
+        prefs.savedMode = mode.name
         _uiState.update {
             it.copy(
                 mode = mode,
@@ -231,14 +283,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectCodec(codec: VideoCodecType) {
+        prefs.savedCodec = codec.name
         _uiState.update { it.copy(selectedCodec = codec) }
     }
 
     fun selectResolutionAndFps(res: VideoResolution, fps: Int) {
+        prefs.savedResLabel = res.label
+        prefs.savedFps = fps
         _uiState.update { it.copy(selectedResolution = res, selectedFps = fps) }
     }
 
     fun setVideoBitrate(preset: VideoBitratePreset) {
+        prefs.savedBitrate = preset.name
         _uiState.update { it.copy(videoBitrate = preset) }
     }
 
@@ -251,35 +307,67 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setStabilizationEnabled(enabled: Boolean) {
+        prefs.savedStabilization = enabled
         _uiState.update { it.copy(stabilizationEnabled = enabled) }
     }
 
     fun setGridEnabled(enabled: Boolean) {
+        prefs.savedGrid = enabled
         _uiState.update { it.copy(gridEnabled = enabled) }
     }
 
     fun setFocusPeakingEnabled(enabled: Boolean) {
+        prefs.savedFocusPeaking = enabled
         _uiState.update { it.copy(focusPeakingEnabled = enabled) }
     }
 
     fun setHdr10BitEnabled(enabled: Boolean) {
+        prefs.savedHdr10Bit = enabled
         _uiState.update { it.copy(hdr10BitEnabled = enabled) }
     }
 
     fun setHdrColorMode(mode: HdrColorMode) {
+        prefs.savedHdrColorMode = mode.name
         _uiState.update { it.copy(hdrColorMode = mode) }
     }
 
     fun setSelectedFilter(filter: CineFilter) {
+        prefs.savedFilter = filter.name
         _uiState.update { it.copy(selectedFilter = filter) }
     }
 
     fun setFilterIntensity(intensity: Float) {
-        _uiState.update { it.copy(filterIntensity = intensity.coerceIn(0f, 1f)) }
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.savedFilterIntensity = clamped
+        _uiState.update { it.copy(filterIntensity = clamped) }
     }
 
     fun toggleFilterBar() {
         _uiState.update { it.copy(showFilterBar = !it.showFilterBar) }
+    }
+
+    fun toggleQuickMenu() {
+        _uiState.update { it.copy(showQuickMenu = !it.showQuickMenu) }
+    }
+
+    fun setKeepMode(keep: Boolean) {
+        prefs.keepMode = keep
+        _uiState.update { it.copy(keepMode = keep) }
+    }
+
+    fun setKeepFilters(keep: Boolean) {
+        prefs.keepFilters = keep
+        _uiState.update { it.copy(keepFilters = keep) }
+    }
+
+    fun setKeepHdrCodec(keep: Boolean) {
+        prefs.keepHdrCodec = keep
+        _uiState.update { it.copy(keepHdrCodec = keep) }
+    }
+
+    fun setKeepGridStab(keep: Boolean) {
+        prefs.keepGridStab = keep
+        _uiState.update { it.copy(keepGridStab = keep) }
     }
 
     fun setZoomRatio(zoom: Float) {

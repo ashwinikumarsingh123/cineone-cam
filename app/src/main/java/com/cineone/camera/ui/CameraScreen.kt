@@ -4,9 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.view.TextureView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,13 +29,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -70,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.cineone.camera.audio.CameraSoundPlayer
 import com.cineone.camera.camera.Camera2Controller
+import com.cineone.camera.camera.FlashMode
 import com.cineone.camera.camera.MediaStoreHelper
 import com.cineone.camera.camera.VideoEncoderConfig
 import com.cineone.camera.ui.components.BottomCameraDeck
@@ -431,49 +439,51 @@ fun CameraScreen(
                 }
             }
 
-            // Top Quick-Settings Bar
-            TopQuickBar(
-                lens = state.activeLens,
-                flashMode = state.flashMode,
-                selectedResolution = state.selectedResolution,
-                selectedFps = state.selectedFps,
-                selectedCodec = state.selectedCodec,
-                isRecording = state.isRecording,
-                onSettingsClick = {
-                    soundPlayer.playUiClick(view)
-                    viewModel.setShowSettingsSheet(true)
-                },
-                onFlashClick = {
-                    soundPlayer.playUiClick(view)
-                    viewModel.cycleFlash()
-                },
-                onSelectResolutionFps = { res, fps ->
-                    soundPlayer.playUiClick(view)
-                    viewModel.selectResolutionAndFps(res, fps)
-                },
-                onCodecClick = {
-                    soundPlayer.playUiClick(view)
-                    viewModel.cycleCodec()
-                },
-                onHdrClick = {
-                    soundPlayer.playUiClick(view)
-                    val supportsEncoder10Bit = state.capabilities?.supportsEncoderHdr10 == true ||
-                        state.capabilities?.supportsEncoderMain10 == true
-                    val supportsCamera2Hdr = (state.activeLens?.supportsHlg10 == true) ||
-                        (state.activeLens?.supportsHdr10 == true)
-                    if (supportsEncoder10Bit || supportsCamera2Hdr) {
-                        val next = !state.hdr10BitEnabled
-                        viewModel.setHdr10BitEnabled(next)
-                        viewModel.setStatusMessage(
-                            if (next) "10-bit HDR10 (HEVC Encoder) enabled"
-                            else "Standard 8-bit SDR enabled"
-                        )
-                    } else {
-                        viewModel.setStatusMessage("10-bit HDR restricted by device Camera2 firmware")
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
+            // Ultra-minimal Top Status Bar (read-only badges, zero thumb-stretch buttons)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp)
+            ) {
+                val resText = "${state.selectedResolution?.shortLabel ?: "FHD"} • ${state.selectedFps}"
+                Text(
+                    text = resText,
+                    color = CineWhite,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CineTranslucentPill)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = if (state.hdr10BitEnabled) "${state.selectedCodec.label} 10-bit" else state.selectedCodec.label,
+                    color = if (state.hdr10BitEnabled) CineYellow else CineWhite,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CineTranslucentPill)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+                if (state.flashMode != FlashMode.OFF) {
+                    Icon(
+                        imageVector = Icons.Rounded.FlashOn,
+                        contentDescription = "Flash Active",
+                        tint = CineYellow,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(CineTranslucentPill)
+                            .padding(3.dp)
+                    )
+                }
+            }
 
             // Live Recording Timer Pill
             androidx.compose.animation.AnimatedVisibility(
@@ -607,43 +617,181 @@ fun CameraScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (!state.isFrontCamera) {
-                        LensSelectorPills(
-                            lenses = state.capabilities?.rearLenses.orEmpty(),
-                            activeLens = state.activeLens,
-                            onSelectLens = { lens ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.selectLens(lens)
+                AnimatedContent(
+                    targetState = state.showQuickMenu,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "quickMenuSwitch"
+                ) { expanded ->
+                    if (!expanded) {
+                        // Collapsed State: centered zoom pills + right-aligned 4-dot quick-menu button
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            if (!state.isFrontCamera) {
+                                LensSelectorPills(
+                                    lenses = state.capabilities?.rearLenses.orEmpty(),
+                                    activeLens = state.activeLens,
+                                    onSelectLens = { lens ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.selectLens(lens)
+                                    },
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
                             }
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
 
-                    // Filter toggle icon
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (state.showFilterBar || state.selectedFilter != CineFilter.NONE) CineYellow
-                                else CineTranslucentPill
-                            )
-                            .clickable {
-                                soundPlayer.playUiClick(view)
-                                viewModel.toggleFilterBar()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(CineTranslucentPill)
+                                    .clickable {
+                                        soundPlayer.playUiClick(view)
+                                        viewModel.toggleQuickMenu()
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Apps,
+                                    contentDescription = "Quick Controls",
+                                    tint = CineWhite,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Filters",
-                            tint = if (state.showFilterBar || state.selectedFilter != CineFilter.NONE) CineBlack else CineWhite,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        }
+                    } else {
+                        // Expanded State: scrollable one-handed quick-controls pill bar + X close button
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(CineTranslucentPill)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                item {
+                                    QuickMenuChip(
+                                        label = "Settings",
+                                        active = false,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.setShowSettingsSheet(true)
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = "Flash: ${state.flashMode.name}",
+                                        active = state.flashMode != FlashMode.OFF,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.cycleFlash()
+                                        }
+                                    )
+                                }
+                                item {
+                                    val res = state.selectedResolution
+                                    QuickMenuChip(
+                                        label = "${res?.shortLabel ?: "FHD"} ${state.selectedFps}",
+                                        active = false,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            val list = state.activeLens?.supportedVideoResolutions.orEmpty()
+                                            if (list.isNotEmpty()) {
+                                                val idx = list.indexOfFirst { it.label == res?.label }.coerceAtLeast(0)
+                                                val nextRes = list[(idx + 1) % list.size]
+                                                val nextFps = nextRes.supportedFps.firstOrNull { it == state.selectedFps }
+                                                    ?: nextRes.supportedFps.firstOrNull()
+                                                    ?: 30
+                                                viewModel.selectResolutionAndFps(nextRes, nextFps)
+                                            }
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = if (state.hdr10BitEnabled) "10-bit HDR10" else "8-bit SDR",
+                                        active = state.hdr10BitEnabled,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            val supported = state.capabilities?.supportsEncoderHdr10 == true ||
+                                                state.capabilities?.supportsEncoderMain10 == true
+                                            if (supported) {
+                                                viewModel.setHdr10BitEnabled(!state.hdr10BitEnabled)
+                                            } else {
+                                                viewModel.setStatusMessage("10-bit HDR not supported by encoder")
+                                            }
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = state.selectedCodec.label,
+                                        active = false,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.cycleCodec()
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = "Filters",
+                                        active = state.showFilterBar || state.selectedFilter != CineFilter.NONE,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.toggleFilterBar()
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = "Peaking",
+                                        active = state.focusPeakingEnabled,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.setFocusPeakingEnabled(!state.focusPeakingEnabled)
+                                        }
+                                    )
+                                }
+                                item {
+                                    QuickMenuChip(
+                                        label = "Stabilize",
+                                        active = state.stabilizationEnabled,
+                                        onClick = {
+                                            soundPlayer.playUiClick(view)
+                                            viewModel.setStabilizationEnabled(!state.stabilizationEnabled)
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .clickable {
+                                        soundPlayer.playUiClick(view)
+                                        viewModel.toggleQuickMenu()
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close Quick Menu",
+                                    tint = CineWhite,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -724,9 +872,32 @@ fun CameraScreen(
             onGridChange = { viewModel.setGridEnabled(it) },
             onFocusPeakingChange = { viewModel.setFocusPeakingEnabled(it) },
             onHdr10BitChange = { viewModel.setHdr10BitEnabled(it) },
-            onSelectHdrColorMode = { viewModel.setHdrColorMode(it) }
+            onSelectHdrColorMode = { viewModel.setHdrColorMode(it) },
+            onKeepModeChange = { viewModel.setKeepMode(it) },
+            onKeepFiltersChange = { viewModel.setKeepFilters(it) },
+            onKeepHdrCodecChange = { viewModel.setKeepHdrCodec(it) },
+            onKeepGridStabChange = { viewModel.setKeepGridStab(it) }
         )
     }
+}
+
+@Composable
+private fun QuickMenuChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Text(
+        text = label,
+        color = if (active) CineBlack else CineWhite,
+        fontSize = 11.sp,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) CineYellow else Color.White.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
 }
 
 private fun computeSobelPeakingBitmap(src: Bitmap): Bitmap {

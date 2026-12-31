@@ -54,7 +54,11 @@ fun SettingsBottomSheet(
     onGridChange: (Boolean) -> Unit,
     onFocusPeakingChange: (Boolean) -> Unit,
     onHdr10BitChange: (Boolean) -> Unit,
-    onSelectHdrColorMode: (HdrColorMode) -> Unit
+    onSelectHdrColorMode: (HdrColorMode) -> Unit,
+    onKeepModeChange: (Boolean) -> Unit,
+    onKeepFiltersChange: (Boolean) -> Unit,
+    onKeepHdrCodecChange: (Boolean) -> Unit,
+    onKeepGridStabChange: (Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lens = state.activeLens
@@ -173,6 +177,32 @@ fun SettingsBottomSheet(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = CineSurfaceElevated)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            SectionHeader("SETTINGS TO KEEP")
+            ToggleRow(
+                title = "Camera Mode",
+                checked = state.keepMode,
+                onCheckedChange = onKeepModeChange
+            )
+            ToggleRow(
+                title = "Filters & Intensity",
+                checked = state.keepFilters,
+                onCheckedChange = onKeepFiltersChange
+            )
+            ToggleRow(
+                title = "HDR, Codec & Resolution",
+                checked = state.keepHdrCodec,
+                onCheckedChange = onKeepHdrCodecChange
+            )
+            ToggleRow(
+                title = "Grid, Stabilization & Focus Peaking",
+                checked = state.keepGridStab,
+                onCheckedChange = onKeepGridStabChange
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(color = CineSurfaceElevated)
